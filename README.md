@@ -39,7 +39,15 @@ VITE_AVALIACOES_URL=http://localhost:8015
 | 4 Logística | `VITE_MODE_LOGISTICA` | `VITE_LOGISTICA_URL` |
 | 5 Financeiro | `VITE_MODE_FINANCEIRO` | `VITE_PAGAMENTOS_URL`, `VITE_AVALIACOES_URL` |
 
-Estado atual: só o Financeiro (pagamento e avaliação) tem integração real escrita; as demais equipes seguem em mock até publicarem o Swagger. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
+Estado atual: o Financeiro (pagamento e avaliação) e a Logística (status da entrega e rastreio) têm integração real escrita; as demais equipes seguem em mock até publicarem o Swagger.
+
+### Logística (Eq. 4)
+
+Com `VITE_MODE_LOGISTICA=real`, a tela do pedido consulta `GET /api/v1/despachos/rastreio?pedido_id=...` no serviço de Despacho ([IS_delivery_logistica](https://github.com/Glauco-Siq/IS_delivery_logistica), porta 8012). Sem `VITE_LOGISTICA_URL`, o proxy do Vite manda `/api/logistica` para `localhost:8012`.
+
+- O status do pedido (preparando, saiu para entrega, entregue) e a moto no trajeto passam a vir da Logística.
+- Enquanto não existe despacho para o pedido (quem cria é o Checkout, Eq. 3), o pedido aparece como "preparando".
+- Para testar sem a Eq. 3, crie o despacho à mão no Swagger do Despacho com o mesmo `pedido_id` do front e avance o status com `PATCH /api/v1/despachos/{id}/status`. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
 
 No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste: `PRIMEIRA` (15%) e `ZEPPEL10` (10%).
 

@@ -14,6 +14,7 @@ import type {
   Pedido,
   Rastreio,
   Restaurante,
+  StatusPedido,
   Usuario,
 } from "./types";
 
@@ -156,16 +157,47 @@ export async function criarPedido(
 export async function obterPedido(id: string, clienteId: string): Promise<Pedido | null> {
   const p = lerPedidos().find((x) => x.id === id && x.clienteId === clienteId);
   if (!p) return null;
-  return { ...p, status: statusPorTempo(p.criadoEm) };
+  return { ...p, status: await statusDaEntrega(p) };
 }
 
 export async function listarPedidos(clienteId: string): Promise<Pedido[]> {
-  return lerPedidos()
-    .filter((p) => p.clienteId === clienteId)
-    .map((p) => ({ ...p, status: statusPorTempo(p.criadoEm) }));
+  const meus = lerPedidos().filter((p) => p.clienteId === clienteId);
+  return Promise.all(meus.map(async (p) => ({ ...p, status: await statusDaEntrega(p) })));
 }
 
-// ---------- Eq. 4: Logística (rastreio simulado pelo tempo) ----------
+// ---------- Eq. 4: Logística ----------
+// Modo real: GET /api/v1/despachos/rastreio?pedido_id=... do serviço de Despacho (porta 8012),
+// que junta o entregador (Frota), a última posição (Tracking), o progresso e o tempo estimado.
+// Modo mock: rastreio simulado pelo tempo desde a criação do pedido.
+
+interface RastreioLogistica {
+  statusPedido: string;
+  entregadorNome: string | null;
+  progresso: number;
+  etaMin: number;
+}
+
+const STATUS_DO_FRONT: StatusPedido[] = ["em_preparo", "saiu_para_entrega", "entregue"];
+
+// null quando ainda não existe despacho para o pedido (404) ou a Logística não respondeu.
+async function rastreioDaLogistica(pedidoId: string): Promise<RastreioLogistica | null> {
+  try {
+    return await http<RastreioLogistica>(
+      urlDe("LOGISTICA"),
+      `/api/v1/despachos/rastreio?pedido_id=${encodeURIComponent(pedidoId)}`,
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function statusDaEntrega(p: Pedido): Promise<StatusPedido> {
+  if (!modoReal("LOGISTICA")) return statusPorTempo(p.criadoEm);
+  const r = await rastreioDaLogistica(p.id);
+  // Sem despacho ainda (ou status fora do fluxo do front, como cancelado): o pedido segue em preparo.
+  return r && STATUS_DO_FRONT.includes(r.statusPedido as StatusPedido) ? (r.statusPedido as StatusPedido) : "em_preparo";
+}
+
 const PREPARO_S = 20;
 const ENTREGA_S = 40;
 function statusPorTempo(criadoEm: string): Pedido["status"] {
@@ -176,6 +208,14 @@ function statusPorTempo(criadoEm: string): Pedido["status"] {
 }
 
 export async function obterRastreio(pedidoId: string): Promise<Rastreio> {
+  if (modoReal("LOGISTICA")) {
+    const r = await rastreioDaLogistica(pedidoId);
+    return {
+      entregador: r?.entregadorNome ?? "O entregador",
+      etaMin: r?.etaMin ?? 0,
+      progresso: Math.min(Math.max(r?.progresso ?? 0, 0), 1),
+    };
+  }
   const p = lerPedidos().find((x) => x.id === pedidoId);
   const s = p ? (Date.now() - new Date(p.criadoEm).getTime()) / 1000 : 0;
   const progresso = Math.min(Math.max((s - PREPARO_S) / ENTREGA_S, 0), 1);
