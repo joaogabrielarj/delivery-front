@@ -223,7 +223,12 @@ export async function pagar(
           metodo: "POST",
           token: usuario.token,
           chave: `pedido-${pedido.id}`,
-          corpo: { pedido_id: pedido.id, metodo, cartao: metodo === "cartao_credito" ? cartao : undefined },
+          corpo: {
+            pedido_id: pedido.id,
+            metodo,
+            // O Pagamentos aceita só dígitos no número ("4111 1111..." daria 422).
+            cartao: metodo === "cartao_credito" && cartao ? { ...cartao, numero: cartao.numero.replace(/\D/g, "") } : undefined,
+          },
         },
       );
       const aprovado: Pagamento = {
