@@ -2,7 +2,7 @@
 // O Zeppel não recebe a senha: manda o navegador para o Auth, que volta para /oauth/callback com um
 // código de uso único. Trocamos o código pelo access token (JWT RS256, 25 min) e buscamos o nome e o
 // e-mail no Perfis. Com a sessão SSO do Auth ativa, a volta é imediata, sem digitar a senha de novo.
-import type { Usuario } from "./types";
+import type { Papel, Usuario } from "./types";
 
 const env = import.meta.env as Record<string, string | undefined>;
 const AUTH = env.VITE_IDENTIDADE_AUTH_URL ?? "https://identidade-auth-staging.onrender.com";
@@ -91,6 +91,16 @@ export async function iniciarLogin(voltar = "/"): Promise<void> {
   window.location.assign(`${AUTH}/v1/oauth/autorizar?${params}`);
 }
 
+const PAPEIS: Record<string, Exclude<Papel, "admin">> = { CLIENTE: "cliente", LOJA: "loja", ENTREGADOR: "entregador" };
+const ROTULO_PAPEL: Record<Papel, string> = { cliente: "Cliente", loja: "Loja", entregador: "Entregador", admin: "Admin" };
+
+// Loja e entregador não têm o perfil de cliente no Perfis: o nome sai do próprio token, se vier.
+function nomeDoToken(claims: Record<string, unknown>, papel: Papel): { nome: string; email: string } {
+  const email = typeof claims.email === "string" ? claims.email : "";
+  const nome = typeof claims.name === "string" ? claims.name : email.split("@")[0] || ROTULO_PAPEL[papel];
+  return { nome, email };
+}
+
 async function nomeEEmail(id: string, token: string): Promise<{ nome: string; email: string }> {
   try {
     const resp = await fetch(`${PERFIS}/clientes/${encodeURIComponent(id)}`, {
@@ -130,18 +140,22 @@ async function trocarCodigo(busca: string): Promise<{ usuario: Usuario; voltar: 
     redirect_uri: redirectUri(),
   });
   const claims = claimsDo(tokens.access_token);
-  if (claims.role !== "CLIENTE") {
+  // Cada conta da Eq. 1 tem um papel: o cliente compra, a loja cuida do restaurante (Catálogo)
+  // e o entregador faz as entregas (Logística). O admin não tem área no Zeppel.
+  const papel = PAPEIS[String(claims.role ?? "").toUpperCase()];
+  if (!papel) {
     await revogar(tokens.refresh_token);
-    throw new ErroIdentidade("O Zeppel é para clientes: entre com uma conta de cliente.", 403);
+    throw new ErroIdentidade("O Zeppel atende contas de cliente, loja e entregador.", 403);
   }
   const id = String(claims.sub);
-  const { nome, email } = await nomeEEmail(id, tokens.access_token);
+  const { nome, email } =
+    papel === "cliente" ? await nomeEEmail(id, tokens.access_token) : nomeDoToken(claims, papel);
   return {
     usuario: {
       id,
       nome,
       email,
-      papel: "cliente",
+      papel,
       token: tokens.access_token,
       refreshToken: tokens.refresh_token,
       expiraEm: Date.now() + tokens.expires_in * 1000,

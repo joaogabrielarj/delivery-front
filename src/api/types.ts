@@ -125,3 +125,77 @@ export interface DadosCartao {
   validade: string;
   cvv: string;
 }
+
+// ---------- Área da loja (Catálogo, Eq. 2) ----------
+// Formatos do serviço de Restaurantes e do Cardápio. Valores em centavos.
+
+export type StatusRestaurante = "ABERTO" | "FECHADO" | "INDISPONIVEL";
+
+/** Campos que a loja preenche no cadastro e na edição do restaurante. */
+export interface DadosRestaurante {
+  restauranteNome: string;
+  restauranteDesc: string;
+  categoriaRestaurante: string;
+  logradouro: string;
+  numero: string;
+  complemento: string | null;
+  bairro: string;
+  cidade: string;
+  estado: string;
+  cep: string;
+  restauranteTelefone: string;
+  taxaEntrega: number;
+  pedidoMinimo: number | null;
+  tempoEstimadoMin: number;
+  tempoEstimadoMax: number;
+  urlImagem: string | null;
+}
+
+export interface RestauranteDaLoja extends DadosRestaurante {
+  restauranteId: number;
+  ownerUserId: string;
+  statusRestaurante: StatusRestaurante;
+  abertoAgora: boolean;
+}
+
+/** Campos que a loja preenche num produto do cardápio. */
+export interface DadosProduto {
+  nome: string;
+  descricao: string | null;
+  preco: number;
+  disponivel: boolean;
+  urlImagem: string | null;
+  categoria: string;
+}
+
+export interface ProdutoDaLoja extends DadosProduto {
+  id: number;
+  restauranteId: number;
+}
+
+// ---------- Área do entregador (Logística, Eq. 4) ----------
+
+export type StatusEntregador = "disponivel" | "ocupado" | "inativo";
+
+export interface Entregador {
+  id: string;
+  nome: string;
+  veiculo: string;
+  placa: string | null;
+  status: StatusEntregador;
+}
+
+export type StatusDespacho = "pendente" | "alocado" | "coletado" | "em_rota" | "entregue" | "cancelado";
+
+/** Entrega em andamento do entregador (Despacho). */
+export interface Entrega {
+  id: string;
+  pedidoId: string;
+  status: StatusDespacho;
+  distanciaMetros: number | null;
+  freteCentavos: number | null;
+  latitudeOrigem: number | null;
+  longitudeOrigem: number | null;
+  latitudeDestino: number;
+  longitudeDestino: number;
+}

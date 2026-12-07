@@ -183,3 +183,17 @@ input, textarea { width: 100%; padding: 12px 14px; border: 1px solid #cfc9c6; bo
 .comprovante dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .comprovante .mono { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 .comprovante__nota { font-size: 13px; margin: 0; }
+
+/* áreas da loja e do entregador */
+select { width: 100%; padding: 12px 14px; border: 1px solid #cfc9c6; border-radius: 10px; background: #fff; font: inherit; color: inherit; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acoes .botao--pequeno { grid-column: auto; }
+.etiqueta { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--linha); color: var(--mudo); }
+.etiqueta--ok { background: #e3f4ea; color: var(--ok); }
+.etiqueta--alerta { background: #fff4d6; color: #8a5a00; }
+.painel { display: grid; gap: 12px; }
+.painel-item { display: flex; flex-direction: column; gap: 10px; }
+.painel-item__topo { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.painel-item h2, .painel-item h3, .painel-item p { margin: 0; }
+.marcar { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+.marcar input { width: auto; }

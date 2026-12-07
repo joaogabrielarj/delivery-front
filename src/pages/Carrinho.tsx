@@ -94,6 +94,10 @@ export function Carrinho() {
       return;
     }
     setErro("");
+    if (usuario.papel !== "cliente") {
+      setErro("Só contas de cliente fazem pedidos. Saia e entre com uma conta de cliente.");
+      return;
+    }
     if (!enderecoPronto) {
       setErro("Informe o endereço de entrega: rua, número, bairro, cidade e UF.");
       return;

@@ -8,6 +8,10 @@ import type {
   Categoria,
   Cupom,
   DadosCartao,
+  DadosProduto,
+  DadosRestaurante,
+  Entrega,
+  Entregador,
   Frete,
   ItemCardapio,
   ItemCarrinho,
@@ -15,9 +19,12 @@ import type {
   NovaAvaliacao,
   Pagamento,
   Pedido,
+  ProdutoDaLoja,
   Rastreio,
   Restaurante,
+  RestauranteDaLoja,
   StatusPedido,
+  StatusRestaurante,
   Usuario,
 } from "./types";
 
@@ -254,6 +261,139 @@ export async function obterRestaurante(id: string): Promise<{ restaurante: Resta
   return restaurante ? { restaurante, itens: cardapio.filter((i) => i.restauranteId === id) } : null;
 }
 
+// ---------- Eq. 2: Catálogo, área da loja ----------
+// A conta LOJA da Eq. 1 cadastra e cuida dos próprios restaurantes e cardápios pelas mesmas APIs
+// do Catálogo (via gateway). O Catálogo exige o token da loja nas escritas e só deixa a conta dona
+// (ownerUserId = sub do token) alterar o restaurante e o cardápio.
+
+/** Categorias de restaurante aceitas pelo Catálogo (enum CategoriaRestaurante). */
+export const CATEGORIAS_RESTAURANTE = [
+  "HAMBURGUERIA", "LANCHONETE", "PIZZARIA", "COMIDA_ITALIANA", "COMIDA_JAPONESA", "COMIDA_CHINESA",
+  "COMIDA_BRASILEIRA", "COMIDA_REGIONAL", "MARMITARIA", "CHURRASCARIA", "COMIDA_MEXICANA", "COMIDA_ARABE",
+  "COMIDA_SAUDAVEL", "COMIDA_VEGETARIANA_E_VEGANA", "PADARIA", "DOCERIA", "SORVETERIA", "ACAI", "OUTROS",
+].map((valor) => ({ valor, rotulo: rotulo(valor) }));
+
+/** Categorias de produto (enum CategoriaProduto), na ordem das seções do cardápio. */
+export const CATEGORIAS_PRODUTO = ORDEM_SECOES.map((valor) => ({ valor, rotulo: SECOES_PRODUTO[valor].secao }));
+
+const DIAS_SEMANA = ["DOMINGO", "SEGUNDA", "TERCA", "QUARTA", "QUINTA", "SEXTA", "SABADO"];
+
+function exigirCatalogoReal() {
+  if (!modoReal("CATALOGO")) throw new ErroApi("A área da loja precisa do Catálogo real (VITE_MODE_CATALOGO=real).", 400);
+}
+
+// 401 e 403 do Catálogo viram uma mensagem que a loja entende.
+async function comoLoja<T>(usuario: Usuario, chamada: () => Promise<T>): Promise<T> {
+  exigirCatalogoReal();
+  exigirSessao(usuario);
+  try {
+    return await chamada();
+  } catch (e) {
+    if (e instanceof ErroApi && e.status === 401) throw new ErroApi(SESSAO_EXPIRADA, 401);
+    if (e instanceof ErroApi && e.status === 403) {
+      throw new ErroApi("Sua conta não pode alterar este restaurante: só a conta de loja dona dele.", 403);
+    }
+    throw e;
+  }
+}
+
+/** Restaurantes cuja dona é a conta logada. A listagem do Catálogo omite os desativados. */
+export async function listarMeusRestaurantes(usuario: Usuario): Promise<RestauranteDaLoja[]> {
+  return comoLoja(usuario, async () => {
+    const todos = await http<RestauranteDaLoja[]>(`${CATALOGO()}/restaurantes`, "/api/restaurantes", { token: usuario.token });
+    const conta = usuario.id.toLowerCase();
+    return todos.filter((r) => r.ownerUserId?.toLowerCase() === conta);
+  });
+}
+
+export async function obterMeuRestaurante(usuario: Usuario, id: number): Promise<RestauranteDaLoja> {
+  return comoLoja(usuario, () =>
+    http<RestauranteDaLoja>(`${CATALOGO()}/restaurantes`, `/api/restaurantes/${id}`, { token: usuario.token }),
+  );
+}
+
+/**
+ * Cadastra (sem id) ou atualiza o restaurante. No cadastro, já deixa a loja aberta todos os dias,
+ * para ela aparecer como aberta no Zeppel: sem horários, o Catálogo a considera fechada.
+ */
+export async function salvarRestaurante(usuario: Usuario, dados: DadosRestaurante, id?: number): Promise<RestauranteDaLoja> {
+  return comoLoja(usuario, async () => {
+    const r = await http<RestauranteDaLoja>(
+      `${CATALOGO()}/restaurantes`,
+      id ? `/api/restaurantes/${id}` : "/api/restaurantes",
+      { metodo: id ? "PUT" : "POST", corpo: dados, token: usuario.token },
+    );
+    if (id) return r;
+    // O restaurante já existe: se abrir falhar, devolvemos ele mesmo assim (o painel tem os botões
+    // para abrir e ajustar o horário), em vez de um erro que levaria a cadastrar de novo.
+    try {
+      await abrirTodosOsDias(usuario, r.restauranteId);
+      return await alterarStatusRestaurante(usuario, r.restauranteId, "ABERTO");
+    } catch {
+      return r;
+    }
+  });
+}
+
+export async function alterarStatusRestaurante(
+  usuario: Usuario,
+  id: number,
+  statusRestaurante: StatusRestaurante,
+): Promise<RestauranteDaLoja> {
+  return comoLoja(usuario, () =>
+    http<RestauranteDaLoja>(`${CATALOGO()}/restaurantes`, `/api/restaurantes/${id}/status`, {
+      metodo: "PATCH",
+      corpo: { statusRestaurante },
+      token: usuario.token,
+    }),
+  );
+}
+
+/** Horário de funcionamento de 00:00 a 23:59 em todos os dias (America/Recife). */
+export async function abrirTodosOsDias(usuario: Usuario, id: number): Promise<void> {
+  await comoLoja(usuario, () =>
+    http(`${CATALOGO()}/restaurantes`, `/api/restaurantes/${id}/horarios`, {
+      metodo: "PUT",
+      corpo: { horarios: DIAS_SEMANA.map((diaSemana) => ({ diaSemana, horaAbertura: "00:00:00", horaFechamento: "23:59:00" })) },
+      token: usuario.token,
+    }),
+  );
+}
+
+/** Cardápio completo do restaurante, inclusive os itens indisponíveis. */
+export async function listarCardapioDaLoja(usuario: Usuario, restauranteId: number): Promise<ProdutoDaLoja[]> {
+  return comoLoja(usuario, () =>
+    http<ProdutoDaLoja[]>(`${CATALOGO()}/cardapio`, `/api/restaurantes/${restauranteId}/cardapio`, { token: usuario.token }),
+  );
+}
+
+/** Cadastra (sem id) ou atualiza um produto do cardápio. */
+export async function salvarProduto(usuario: Usuario, restauranteId: number, dados: DadosProduto, id?: number): Promise<ProdutoDaLoja> {
+  return comoLoja(usuario, () =>
+    http<ProdutoDaLoja>(
+      `${CATALOGO()}/cardapio`,
+      id ? `/api/produtos/${id}` : `/api/restaurantes/${restauranteId}/cardapio`,
+      { metodo: id ? "PUT" : "POST", corpo: dados, token: usuario.token },
+    ),
+  );
+}
+
+export async function alterarDisponibilidadeProduto(usuario: Usuario, id: number, disponivel: boolean): Promise<ProdutoDaLoja> {
+  return comoLoja(usuario, () =>
+    http<ProdutoDaLoja>(`${CATALOGO()}/cardapio`, `/api/produtos/${id}/disponibilidade`, {
+      metodo: "PATCH",
+      corpo: { disponivel },
+      token: usuario.token,
+    }),
+  );
+}
+
+export async function excluirProduto(usuario: Usuario, id: number): Promise<void> {
+  await comoLoja(usuario, () =>
+    http(`${CATALOGO()}/cardapio`, `/api/produtos/${id}`, { metodo: "DELETE", token: usuario.token }),
+  );
+}
+
 // ---------- Eq. 3: Checkout ----------
 export async function validarCupom(codigo: string): Promise<Cupom> {
   await espera(250);
@@ -457,6 +597,78 @@ export async function obterRastreio(pedidoId: string, usuario?: Usuario): Promis
     }
     return rastreioSimulado(p);
   }
+}
+
+// ---------- Eq. 4: Logística, área do entregador ----------
+// A conta ENTREGADOR da Eq. 1 recebe e avança as entregas pelas APIs da Logística (via gateway):
+// - Frota (exige o token): o cadastro do entregador, cujo id é o sub do token. Na primeira consulta,
+//   a Frota importa o entregador do Perfis. Ele se coloca disponível ou sai da fila;
+// - Despacho (sem token): a entrega atual e o avanço coletado → em_rota → entregue;
+// - Tracking (exige o token do entregador): as posições que aparecem no rastreio do cliente.
+const FROTA = () => `${urlDe("LOGISTICA")}/frota/api/v1`;
+const TRACKING = () => `${urlDe("LOGISTICA")}/tracking/api/v1`;
+
+async function comoEntregador<T>(usuario: Usuario, chamada: () => Promise<T>): Promise<T> {
+  if (!modoReal("LOGISTICA")) throw new ErroApi("A área do entregador precisa da Logística real (VITE_MODE_LOGISTICA=real).", 400);
+  exigirSessao(usuario);
+  try {
+    return await chamada();
+  } catch (e) {
+    if (e instanceof ErroApi && e.status === 401) throw new ErroApi(SESSAO_EXPIRADA, 401);
+    throw e;
+  }
+}
+
+/** Cadastro do entregador na Frota, ou null se ele não estiver cadastrado. */
+export async function obterEntregador(usuario: Usuario): Promise<Entregador | null> {
+  return comoEntregador(usuario, async () => {
+    try {
+      return await http<Entregador>(FROTA(), `/entregadores/${encodeURIComponent(usuario.id)}`, { token: usuario.token });
+    } catch (e) {
+      if (e instanceof ErroApi && e.status === 404) return null;
+      throw e;
+    }
+  });
+}
+
+/** Entra na fila (disponivel) ou sai dela (inativo). Ocupado é a Logística quem define. */
+export async function alterarStatusEntregador(usuario: Usuario, status: "disponivel" | "inativo"): Promise<Entregador> {
+  return comoEntregador(usuario, () =>
+    http<Entregador>(FROTA(), `/entregadores/${encodeURIComponent(usuario.id)}/status`, {
+      metodo: "PATCH",
+      corpo: { status },
+      token: usuario.token,
+    }),
+  );
+}
+
+/** Entrega em andamento do entregador, ou null quando ele está livre. */
+export async function obterEntregaAtual(usuario: Usuario): Promise<Entrega | null> {
+  return comoEntregador(usuario, async () => {
+    try {
+      return await http<Entrega>(DESPACHO(), `/despachos/atual?entregador_id=${encodeURIComponent(usuario.id)}`);
+    } catch (e) {
+      if (e instanceof ErroApi && e.status === 404) return null;
+      throw e;
+    }
+  });
+}
+
+export async function avancarEntrega(usuario: Usuario, entregaId: string, status: "coletado" | "em_rota" | "entregue"): Promise<Entrega> {
+  return comoEntregador(usuario, () =>
+    http<Entrega>(DESPACHO(), `/despachos/${encodeURIComponent(entregaId)}/status`, { metodo: "PATCH", corpo: { status } }),
+  );
+}
+
+/** Registra uma posição do entregador; é ela que move a moto no rastreio do cliente. */
+export async function enviarPosicao(usuario: Usuario, entregaId: string, latitude: number, longitude: number): Promise<void> {
+  await comoEntregador(usuario, () =>
+    http(TRACKING(), `/entregas/${encodeURIComponent(entregaId)}/localizacoes`, {
+      metodo: "POST",
+      corpo: { latitude, longitude },
+      token: usuario.token,
+    }),
+  );
 }
 
 // ---------- Eq. 5: Financeiro ----------

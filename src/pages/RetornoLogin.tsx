@@ -15,7 +15,9 @@ export function RetornoLogin() {
       .then(({ usuario, voltar }) => {
         if (!ativo) return;
         entrarCom(usuario);
-        navegar(voltar, { replace: true });
+        // Loja e entregador caem na própria área; o cliente volta para onde estava.
+        const area = usuario.papel === "loja" ? "/loja" : usuario.papel === "entregador" ? "/entregador" : voltar;
+        navegar(area, { replace: true });
       })
       .catch((e: unknown) => {
         if (ativo) setErro(e instanceof ErroIdentidade ? e.message : "Não foi possível concluir o login.");
