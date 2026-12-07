@@ -1,12 +1,48 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { entrar, ErroApi } from "../api";
+import { entrar, ErroApi, iniciarLogin, loginPelaIdentidade } from "../api";
 import { useSessao } from "../store";
 
 export function Entrar() {
+  const [params] = useSearchParams();
+  const voltar = params.get("voltar") ?? "/";
+  return loginPelaIdentidade() ? <EntrarPelaIdentidade voltar={voltar} /> : <EntrarSimulado voltar={voltar} />;
+}
+
+// Login real: a senha é digitada na página da Identidade (Eq. 1), nunca no Zeppel.
+function EntrarPelaIdentidade({ voltar }: { voltar: string }) {
+  const [indo, setIndo] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function ir() {
+    setErro("");
+    setIndo(true);
+    try {
+      await iniciarLogin(voltar);
+    } catch {
+      setErro("Não foi possível abrir o login da Identidade.");
+      setIndo(false);
+    }
+  }
+
+  return (
+    <section className="cartao cartao--estreito">
+      <h1>Entrar</h1>
+      <p className="mudo">
+        O login é feito pela Identidade da plataforma. Você volta para cá depois de entrar, e quem já entrou há pouco
+        volta direto, sem digitar a senha de novo.
+      </p>
+      {erro ? <p className="erro" role="alert">{erro}</p> : null}
+      <button type="button" className="botao" onClick={ir} disabled={indo}>
+        {indo ? "Abrindo o login…" : "Entrar com a Identidade"}
+      </button>
+    </section>
+  );
+}
+
+function EntrarSimulado({ voltar }: { voltar: string }) {
   const { entrarCom } = useSessao();
   const navegar = useNavigate();
-  const [params] = useSearchParams();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
@@ -18,7 +54,7 @@ export function Entrar() {
     setEnviando(true);
     try {
       entrarCom(await entrar(email, senha));
-      navegar(params.get("voltar") ?? "/");
+      navegar(voltar);
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : "Não foi possível entrar.");
     } finally {

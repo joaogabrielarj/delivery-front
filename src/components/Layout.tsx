@@ -1,10 +1,13 @@
 import { NavLink, Outlet, Link } from "react-router-dom";
+import { encerrarSessao } from "../api";
 import { reais, useCarrinho, useSessao } from "../store";
 
 export function Layout() {
   const { usuario, sair } = useSessao();
   const { quantidadeTotal, subtotalCentavos, limpar } = useCarrinho();
   const sairDaConta = () => {
+    // No login real, também encerra a sessão na Identidade (não espera a resposta).
+    if (usuario) void encerrarSessao(usuario);
     limpar();
     sair();
   };
