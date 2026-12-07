@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { avaliar, ErroApi, listarPedidos, obterPedido, obterRastreio } from "../api";
 import type { Pagamento, Pedido, Rastreio, StatusPedido } from "../api/types";
@@ -62,6 +62,12 @@ export function PedidoPage() {
   const [msg, setMsg] = useState("");
   const [avaliado, setAvaliado] = useState(false);
 
+  // O token vai no rastreio (posição do entregador); a ref evita reiniciar a consulta quando ele é renovado.
+  const usuarioRef = useRef(usuario ?? undefined);
+  useEffect(() => {
+    usuarioRef.current = usuario ?? undefined;
+  }, [usuario]);
+
   const clienteId = usuario?.id;
   useEffect(() => {
     if (!clienteId) return;
@@ -70,7 +76,9 @@ export function PedidoPage() {
       const p = await obterPedido(id, clienteId);
       if (!ativo) return;
       setPedido(p);
-      if (p) setRastreio(await obterRastreio(id));
+      if (!p) return;
+      const r = await obterRastreio(id, usuarioRef.current);
+      if (ativo) setRastreio(r);
     };
     void atualizar();
     const t = setInterval(() => void atualizar(), 2000);
@@ -89,7 +97,9 @@ export function PedidoPage() {
       </p>
     );
 
-  const indice = etapas.findIndex((e) => e.id === pedido.status);
+  // No modo real, o status vem da Logística (Eq. 4) pelo rastreio.
+  const status = rastreio?.status ?? pedido.status;
+  const indice = etapas.findIndex((e) => e.id === status);
 
   async function enviarAvaliacao(e: FormEvent) {
     e.preventDefault();
@@ -116,7 +126,17 @@ export function PedidoPage() {
             ))}
           </ol>
 
-          {pedido.status === "saiu_para_entrega" && rastreio ? (
+          {status === "cancelado" ? <p className="aviso">A entrega deste pedido foi cancelada.</p> : null}
+
+          {status === "em_preparo" && rastreio ? (
+            <p className="mudo" role="status">
+              {rastreio.entregador
+                ? `${rastreio.entregador} vai buscar seu pedido na loja.`
+                : "Procurando um entregador… (a primeira chamada à Logística pode levar até um minuto)"}
+            </p>
+          ) : null}
+
+          {status === "saiu_para_entrega" && rastreio ? (
             <div className="mapa" role="img" aria-label={`Entregador a caminho, chega em cerca de ${rastreio.etaMin} minutos`}>
               <div className="mapa__trajeto">
                 <span className="mapa__ponto mapa__ponto--origem" aria-hidden>🍽️</span>
@@ -124,15 +144,18 @@ export function PedidoPage() {
                 <span className="mapa__ponto mapa__ponto--destino" aria-hidden>🏠</span>
               </div>
               <p>
-                {rastreio.entregador} está a caminho · chega em cerca de <b>{rastreio.etaMin} min</b>
+                {rastreio.entregador || "O entregador"} está a caminho · chega em cerca de <b>{rastreio.etaMin} min</b>
               </p>
             </div>
           ) : null}
+
+          {rastreio?.aviso ? <p className="mudo">{rastreio.aviso}</p> : null}
+          {pedido.enderecoEntrega ? <p className="mudo">Entrega em {pedido.enderecoEntrega}</p> : null}
         </section>
 
         {pedido.pagamento ? <Comprovante pedido={pedido} pagamento={pedido.pagamento} /> : null}
 
-        {pedido.status === "entregue" ? (
+        {status === "entregue" ? (
           <section className="cartao">
             <h2>Como foi o pedido?</h2>
             {avaliado ? (
@@ -167,6 +190,7 @@ export function PedidoPage() {
           ))}
         </ul>
         <dl>
+          <div><dt>Entrega</dt><dd>{pedido.freteCentavos === 0 ? "Grátis" : reais(pedido.freteCentavos)}</dd></div>
           <div className="total"><dt>Total pago</dt><dd>{reais(pedido.totalCentavos)}</dd></div>
         </dl>
       </aside>
@@ -206,7 +230,7 @@ export function PedidosPage() {
             <li key={p.id}>
               <Link to={`/pedido/${p.id}`} className="pedido-linha">
                 <span><b>{p.restauranteNome}</b><br /><span className="mudo">{new Date(p.criadoEm).toLocaleString("pt-BR")}</span></span>
-                <span>{reais(p.totalCentavos)}<br /><span className="mudo">{etapas.find((e) => e.id === p.status)?.titulo}</span></span>
+                <span>{reais(p.totalCentavos)}<br /><span className="mudo">{etapas.find((e) => e.id === p.status)?.titulo ?? "Entrega cancelada"}</span></span>
               </Link>
             </li>
           ))}

@@ -1,12 +1,14 @@
 // Camada de API: uma função por operação, com modo mock ou real por equipe.
 // Variáveis (veja o README): VITE_MODE_<EQUIPE>=real e VITE_<EQUIPE>_URL.
-// Com API real: Catálogo (Eq. 2) e Financeiro (Eq. 5); as outras usam mock até publicarem o Swagger.
+// Com API real: Identidade (Eq. 1), Catálogo (Eq. 2), Logística (Eq. 4) e Financeiro (Eq. 5);
+// o Checkout (Eq. 3) segue em mock.
 import { sessaoExpirada } from "./identidade";
 import { cardapio, categorias, cupons, restaurantes } from "./mock/data";
 import type {
   Categoria,
   Cupom,
   DadosCartao,
+  Frete,
   ItemCardapio,
   ItemCarrinho,
   MetodoPagamento,
@@ -15,6 +17,7 @@ import type {
   Pedido,
   Rastreio,
   Restaurante,
+  StatusPedido,
   Usuario,
 } from "./types";
 
@@ -134,6 +137,18 @@ interface RestauranteCatalogo {
   tempoEstimadoMax: number;
   abertoAgora: boolean;
   urlImagem?: string | null;
+  // Endereço: só no serviço Restaurantes (a Busca não traz).
+  logradouro?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+}
+
+// "Rua, número, bairro, cidade, UF", o formato em texto que a Logística geocodifica.
+function enderecoDe(r: RestauranteCatalogo): string | undefined {
+  if (!r.logradouro || !r.cidade) return undefined;
+  return [r.numero ? `${r.logradouro}, ${r.numero}` : r.logradouro, r.bairro, r.cidade, r.estado].filter(Boolean).join(", ");
 }
 
 interface ProdutoCatalogo {
@@ -158,6 +173,7 @@ function deCatalogo(r: RestauranteCatalogo): Restaurante {
     aberto: r.abertoAgora,
     urlImagem: r.urlImagem ?? undefined,
     pedidoMinimoCentavos: r.pedidoMinimo,
+    endereco: enderecoDe(r),
     ...visual,
   };
 }
@@ -267,10 +283,12 @@ export async function criarPedido(
   itens: ItemCarrinho[],
   cupom: Cupom | null,
   clienteId: string,
+  entrega: { endereco: string; frete: Frete },
 ): Promise<Pedido> {
   await espera();
   const subtotal = itens.reduce((s, x) => s + x.item.precoCentavos * x.quantidade, 0);
   const desconto = cupom ? Math.round((subtotal * cupom.descontoPercentual) / 100) : 0;
+  const frete = entrega.frete.freteCentavos;
   const pedido: Pedido = {
     id: `ped-${Date.now().toString(36)}`,
     clienteId,
@@ -279,10 +297,12 @@ export async function criarPedido(
     itens,
     subtotalCentavos: subtotal,
     descontoCentavos: desconto,
-    freteCentavos: restaurante.freteCentavos,
-    totalCentavos: subtotal - desconto + restaurante.freteCentavos,
+    freteCentavos: frete,
+    totalCentavos: subtotal - desconto + frete,
     status: "em_preparo",
     criadoEm: new Date().toISOString(),
+    enderecoEntrega: entrega.endereco.trim(),
+    enderecoRestaurante: restaurante.endereco,
   };
   // O pedido só é guardado quando o pagamento é aprovado (ver guardarPagamento).
   return pedido;
@@ -292,30 +312,151 @@ export async function criarPedido(
 export async function obterPedido(id: string, clienteId: string): Promise<Pedido | null> {
   const p = lerPedidos().find((x) => x.id === id && x.clienteId === clienteId);
   if (!p) return null;
-  return { ...p, status: statusPorTempo(p.criadoEm) };
+  return { ...p, status: statusDe(p) };
 }
 
 export async function listarPedidos(clienteId: string): Promise<Pedido[]> {
   return lerPedidos()
     .filter((p) => p.clienteId === clienteId)
-    .map((p) => ({ ...p, status: statusPorTempo(p.criadoEm) }));
+    .map((p) => ({ ...p, status: statusDe(p) }));
 }
 
-// ---------- Eq. 4: Logística (rastreio simulado pelo tempo) ----------
+const atualizarPedido = (id: string, mudancas: Partial<Pedido>) =>
+  gravarPedidos(lerPedidos().map((p) => (p.id === id ? { ...p, ...mudancas } : p)));
+
+// ---------- Eq. 4: Logística ----------
+// VITE_MODE_LOGISTICA=real: Despacho da Eq. 4 (Glauco-Siq/IS_delivery_logistica), que não exige token.
+// O front chama {VITE_LOGISTICA_URL}/despacho no próprio domínio e o gateway repassa ao Render
+// (Caddy de entrada do Financeiro; deploy/Caddyfile na imagem; vite.config.ts no dev).
+// - frete: POST /api/v1/fretes/calcular, pela distância entre a loja e o endereço do cliente;
+// - despacho: POST /api/v1/despachos quando o pagamento é aprovado. Seria papel do Checkout (Eq. 3),
+//   que não está no ar. Repetir o mesmo pedidoId não cria outro despacho;
+// - rastreio: GET /api/v1/despachos/rastreio?pedido_id=, que já traz o status do pedido.
+// O endereço da loja vai junto: hoje o Despacho não consegue buscar a loja só pelo restauranteId.
+// Sem o modo real, o rastreio é simulado pelo tempo.
+const DESPACHO = () => `${urlDe("LOGISTICA")}/despacho/api/v1`;
+const logisticaReal = (p: Pedido) => modoReal("LOGISTICA") && Boolean(p.enderecoEntrega);
+
+export async function calcularFrete(restaurante: Restaurante, enderecoDestino: string): Promise<Frete> {
+  const daLoja: Frete = { freteCentavos: restaurante.freteCentavos, origem: "loja" };
+  if (!modoReal("LOGISTICA")) {
+    await espera(150);
+    return daLoja;
+  }
+  try {
+    const r = await http<{ distanciaMetros: number; freteCentavos: number }>(DESPACHO(), "/fretes/calcular", {
+      metodo: "POST",
+      corpo: { restauranteId: restaurante.id, enderecoOrigem: restaurante.endereco, enderecoDestino: enderecoDestino.trim() },
+    });
+    return { freteCentavos: r.freteCentavos, distanciaMetros: r.distanciaMetros, origem: "logistica" };
+  } catch (e) {
+    // Endereço do cliente que a Logística não encontra: só o cliente pode corrigir.
+    if (e instanceof ErroApi && e.status === 422 && /destino/i.test(e.message)) {
+      throw new ErroApi("Não encontramos esse endereço. Confira rua, número, bairro, cidade e UF.", 422);
+    }
+    // Loja sem endereço que a Logística encontre, ou Logística fora do ar: vale a taxa da loja.
+    return daLoja;
+  }
+}
+
+// Pedidos de entrega em andamento e a hora da última falha, para não repetir a chamada a cada 2 s.
+const despachoEmCurso = new Set<string>();
+const falhaDespacho = new Map<string, number>();
+const ESPERA_NOVA_TENTATIVA_MS = 15000;
+
+/** Pede o entregador à Logística. Não lança erro: o pedido já foi pago, e o rastreio tenta de novo. */
+export async function solicitarEntrega(pedido: Pedido): Promise<void> {
+  if (!logisticaReal(pedido) || despachoEmCurso.has(pedido.id)) return;
+  if (Date.now() - (falhaDespacho.get(pedido.id) ?? 0) < ESPERA_NOVA_TENTATIVA_MS) return;
+  despachoEmCurso.add(pedido.id);
+  try {
+    await http(DESPACHO(), "/despachos", {
+      metodo: "POST",
+      corpo: {
+        pedidoId: pedido.id,
+        clienteId: pedido.clienteId,
+        restauranteId: pedido.restauranteId,
+        enderecoOrigem: pedido.enderecoRestaurante,
+        enderecoDestino: pedido.enderecoEntrega,
+      },
+    });
+    falhaDespacho.delete(pedido.id);
+  } catch {
+    falhaDespacho.set(pedido.id, Date.now());
+  } finally {
+    despachoEmCurso.delete(pedido.id);
+  }
+}
+
+interface RastreioLogistica {
+  status: string;
+  statusPedido: StatusPedido;
+  entregadorNome: string | null;
+  distanciaRestanteMetros: number;
+  progresso: number;
+  etaMin: number;
+}
+
+// No staging da Eq. 4 o nome do entregador às vezes é o e-mail: mostramos só a parte antes do @.
+const nomeEntregador = (nome: string | null) => (nome ?? "").split("@")[0];
+
 const PREPARO_S = 20;
 const ENTREGA_S = 40;
-function statusPorTempo(criadoEm: string): Pedido["status"] {
+function statusPorTempo(criadoEm: string): StatusPedido {
   const s = (Date.now() - new Date(criadoEm).getTime()) / 1000;
   if (s < PREPARO_S) return "em_preparo";
   if (s < PREPARO_S + ENTREGA_S) return "saiu_para_entrega";
   return "entregue";
 }
 
-export async function obterRastreio(pedidoId: string): Promise<Rastreio> {
-  const p = lerPedidos().find((x) => x.id === pedidoId);
+// Depois que a Logística respondeu, vale o último status dela; antes disso, o modo real espera
+// o entregador e o modo simulado segue o relógio.
+function statusDe(p: Pedido): StatusPedido {
+  if (p.rastreioReal) return p.status;
+  return logisticaReal(p) ? "em_preparo" : statusPorTempo(p.criadoEm);
+}
+
+function rastreioSimulado(p: Pedido | undefined): Rastreio {
   const s = p ? (Date.now() - new Date(p.criadoEm).getTime()) / 1000 : 0;
   const progresso = Math.min(Math.max((s - PREPARO_S) / ENTREGA_S, 0), 1);
-  return { entregador: "Carlos M.", etaMin: Math.max(Math.ceil((1 - progresso) * 12), 0), progresso };
+  return {
+    entregador: "Carlos M.",
+    etaMin: Math.max(Math.ceil((1 - progresso) * 12), 0),
+    progresso,
+    status: p ? statusPorTempo(p.criadoEm) : "em_preparo",
+  };
+}
+
+export async function obterRastreio(pedidoId: string, usuario?: Usuario): Promise<Rastreio> {
+  const p = lerPedidos().find((x) => x.id === pedidoId);
+  if (!p || !logisticaReal(p)) return rastreioSimulado(p);
+  try {
+    // O token do cliente é opcional: o Despacho o repassa ao Tracking, que devolve a posição do entregador.
+    // Só vale o token da Eq. 1; o do login simulado seria recusado.
+    const r = await http<RastreioLogistica>(DESPACHO(), `/despachos/rastreio?pedido_id=${encodeURIComponent(pedidoId)}`, {
+      token: loginPelaIdentidade() ? usuario?.token : undefined,
+    });
+    atualizarPedido(pedidoId, { status: r.statusPedido, rastreioReal: true });
+    return {
+      entregador: nomeEntregador(r.entregadorNome),
+      etaMin: r.etaMin,
+      progresso: r.progresso,
+      status: r.statusPedido,
+      distanciaRestanteMetros: r.distanciaRestanteMetros,
+    };
+  } catch {
+    if (p.rastreioReal) {
+      return { entregador: "", etaMin: 0, progresso: 0, status: p.status, aviso: "A Logística não respondeu agora. Mostrando o último status." };
+    }
+    // A Logística ainda não conhece o pedido (404) ou não respondeu: pede de novo o entregador,
+    // o que não duplica o despacho. Enquanto esse pedido está em curso, a tela espera; se ele
+    // falhou, segue a simulação pelo tempo.
+    void solicitarEntrega(p);
+    if (despachoEmCurso.has(pedidoId) || !falhaDespacho.has(pedidoId)) {
+      return { entregador: "", etaMin: 0, progresso: 0, status: "em_preparo" };
+    }
+    return rastreioSimulado(p);
+  }
 }
 
 // ---------- Eq. 5: Financeiro ----------
@@ -418,7 +559,8 @@ function guardarPagamento(pedido: Pedido, pagamento: Pagamento) {
 export async function avaliar(nova: NovaAvaliacao, usuario: Usuario): Promise<void> {
   if (modoReal("FINANCEIRO")) {
     exigirSessao(usuario);
-    // A Eq. 4 ainda não existe: marcamos o pedido como entregue no mock da Eq. 3, que é o que Avaliações confere.
+    // Avaliações confere a entrega no Checkout (Eq. 3), que não está no ar: o Zeppel repassa ao
+    // mock dela a entrega que a tela já mostrou (confirmada pela Logística no modo real).
     await http(PEDIDOS_MOCK(), `/pedidos/${nova.pedidoId}`, {
       metodo: "PATCH",
       token: usuario.token,

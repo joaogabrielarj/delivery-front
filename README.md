@@ -36,10 +36,12 @@ VITE_AVALIACOES_URL=http://localhost:8015
 | 1 Identidade | `VITE_MODE_IDENTIDADE` (`real` ou `local`) | `VITE_IDENTIDADE_AUTH_URL` e `VITE_IDENTIDADE_PERFIS_URL` (`real`, padrão: staging da Eq. 1); `VITE_IDENTIDADE_URL` (`local`) |
 | 2 Catálogo | `VITE_MODE_CATALOGO` | `VITE_CATALOGO_URL` (padrão `/api/catalogo`, repassado ao Render pelo proxy) |
 | 3 Checkout | `VITE_MODE_PEDIDOS` | `VITE_PEDIDOS_URL` |
-| 4 Logística | `VITE_MODE_LOGISTICA` | `VITE_LOGISTICA_URL` |
+| 4 Logística | `VITE_MODE_LOGISTICA` | `VITE_LOGISTICA_URL` (padrão `/api/logistica`, repassado ao Render pelo proxy) |
 | 5 Financeiro | `VITE_MODE_FINANCEIRO` | `VITE_PAGAMENTOS_URL`, `VITE_AVALIACOES_URL` |
 
-Estado atual: a Identidade (login), o Catálogo (restaurantes, busca e cardápio) e o Financeiro (pagamento e avaliação) têm integração real escrita; as demais equipes seguem em mock até publicarem o Swagger.
+Estado atual: a Identidade (login), o Catálogo (restaurantes, busca e cardápio), a Logística (frete, despacho e rastreio) e o Financeiro (pagamento e avaliação) têm integração real escrita; o Checkout (Eq. 3) segue em mock, sem deploy publicado.
+
+A Logística (Eq. 4, `Glauco-Siq/IS_delivery_logistica`) é chamada pelo Despacho em `/api/logistica/despacho/...`, que o proxy repassa para `logistica-despacho.onrender.com`. O checkout pede o endereço de entrega em texto e o frete vem da distância calculada pela Logística (se ela não responder, vale a taxa da loja). Com o pagamento aprovado, o Zeppel cria o despacho, papel que seria do Checkout, e a tela do pedido mostra o status e o entregador do rastreio. O avanço da entrega (coleta, saída, entrega) é feito pelo entregador no front da Logística (`gabigabi210/logistica-front`). Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
 
 O Catálogo (Eq. 2, `MarcusV4/CatalogosDelivery`) só libera CORS para `localhost`. Por isso o front chama o próprio domínio em `/api/catalogo/{busca,restaurantes,cardapio}/...` e um proxy repassa para `catalogo-<serviço>.onrender.com`: o Vite no desenvolvimento (`vite.config.ts`) e o Caddy da imagem em produção (`deploy/Caddyfile`). O Render dorme sem uso, então a primeira chamada pode levar perto de um minuto. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
 
