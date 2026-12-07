@@ -62,6 +62,19 @@ Para a demonstração completa:
 
 Os serviços da Eq. 1 ficam no plano gratuito do Render e podem levar de 30 a 60 s para acordar no primeiro acesso.
 
+## Publicar
+
+O `Dockerfile` gera uma imagem com o build estático, servida por um Caddy mínimo (`deploy/Caddyfile`). Qualquer rota sem arquivo devolve o `index.html`. As `VITE_*` são argumentos de build, e os padrões são os da publicação junto do Financeiro:
+
+- mesmo domínio;
+- APIs em `/pagamentos` e `/avaliacoes`;
+- mock de pedidos em `/api/pedidos`;
+- login real da Eq. 1.
+
+O pipeline de deploy do `delivery-financeiro` constrói essa imagem a partir da `main` deste repositório, publica no GHCR e a sobe na VM atrás do Caddy de lá. Para publicar uma mudança daqui, rode o workflow *Deploy* do `delivery-financeiro`.
+
+O endereço de volta do login no domínio publicado (`https://<domínio>/oauth/callback`) precisa estar cadastrado no Auth da Eq. 1, e a origem precisa estar no CORS do Auth e do Perfis.
+
 ## Contribuição
 
 Uma branch por tarefa a partir de `main` (`feat/...`, `fix/...`), commits em português no formato `tipo(escopo): descrição` e PR para `main`.
