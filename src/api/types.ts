@@ -22,13 +22,18 @@ export interface Restaurante {
   id: string;
   nome: string;
   categoria: string;
-  nota: number;
+  /** Os restaurantes do Catálogo real não têm nota. */
+  nota?: number;
   tempoMin: number;
   tempoMax: number;
   freteCentavos: number;
   aberto: boolean;
   cor: string;
   icone: string;
+  /** Só no Catálogo real: foto do restaurante. */
+  urlImagem?: string;
+  /** Só no Catálogo real: valor mínimo dos itens, sem a entrega. */
+  pedidoMinimoCentavos?: number | null;
 }
 
 export interface ItemCardapio {

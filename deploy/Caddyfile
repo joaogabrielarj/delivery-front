@@ -11,6 +11,26 @@
 	@index not path /assets/*
 	header @index Cache-Control "no-cache"
 
-	try_files {path} /index.html
-	file_server
+	# Catálogo (Eq. 2) no Render: o front chama o próprio domínio e o Caddy repassa, sem CORS.
+	# O Render dorme sem uso; a primeira chamada pode levar perto de um minuto.
+	handle_path /api/catalogo/busca/* {
+		reverse_proxy https://catalogo-busca.onrender.com {
+			header_up Host {upstream_hostport}
+		}
+	}
+	handle_path /api/catalogo/restaurantes/* {
+		reverse_proxy https://catalogo-restaurantes.onrender.com {
+			header_up Host {upstream_hostport}
+		}
+	}
+	handle_path /api/catalogo/cardapio/* {
+		reverse_proxy https://catalogo-cardapio.onrender.com {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
 }

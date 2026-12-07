@@ -8,11 +8,22 @@ export function RestaurantePage() {
   const { id = "" } = useParams();
   const carrinho = useCarrinho();
   const [dados, setDados] = useState<{ restaurante: Restaurante; itens: ItemCardapio[] } | null | undefined>(undefined);
+  const [erro, setErro] = useState("");
 
   useEffect(() => {
-    void obterRestaurante(id).then(setDados);
+    setErro("");
+    setDados(undefined);
+    obterRestaurante(id)
+      .then(setDados)
+      .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar o cardápio."));
   }, [id]);
 
+  if (erro)
+    return (
+      <p className="vazio">
+        Não foi possível carregar o cardápio agora ({erro}). <Link to="/">Voltar ao início</Link>
+      </p>
+    );
   if (dados === undefined) return <p className="vazio">Carregando cardápio…</p>;
   if (dados === null)
     return (
@@ -28,18 +39,22 @@ export function RestaurantePage() {
     <>
       <section className="loja" style={{ background: r.cor }}>
         <span className="loja__icone" aria-hidden>
-          {r.icone}
+          {r.urlImagem ? <img src={r.urlImagem} alt="" /> : r.icone}
         </span>
         <div>
           <h1>{r.nome}</h1>
           <p>
-            ★ {r.nota.toFixed(1)} · {r.categoria} · {r.tempoMin}-{r.tempoMax} min ·{" "}
+            {r.nota !== undefined ? `★ ${r.nota.toFixed(1)} · ` : ""}
+            {r.categoria} · {r.tempoMin}-{r.tempoMax} min ·{" "}
             {r.freteCentavos === 0 ? "Entrega grátis" : `Entrega ${reais(r.freteCentavos)}`}
+            {r.pedidoMinimoCentavos ? ` · Pedido mínimo ${reais(r.pedidoMinimoCentavos)}` : ""}
           </p>
         </div>
       </section>
 
       {!r.aberto ? <p className="aviso">Este restaurante está fechado agora. Você pode ver o cardápio, mas não pedir.</p> : null}
+
+      {itens.length === 0 ? <p className="vazio">Este restaurante ainda não cadastrou o cardápio.</p> : null}
 
       {secoes.map((secao) => (
         <section key={secao}>
