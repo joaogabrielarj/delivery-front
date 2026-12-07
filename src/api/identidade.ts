@@ -7,7 +7,7 @@ import type { Papel, Usuario } from "./types";
 const env = import.meta.env as Record<string, string | undefined>;
 const AUTH = env.VITE_IDENTIDADE_AUTH_URL ?? "https://identidade-auth-staging.onrender.com";
 // As rotas de cliente do Perfis não têm o prefixo /v1 (só /v1/perfis, que é do worker do Financeiro).
-const PERFIS = env.VITE_IDENTIDADE_PERFIS_URL ?? "https://identidade-perfis-staging.onrender.com";
+export const PERFIS = env.VITE_IDENTIDADE_PERFIS_URL ?? "https://identidade-perfis-staging.onrender.com";
 const CLIENT_ID = env.VITE_OAUTH_CLIENT_ID ?? "delivery-app";
 // Precisa estar cadastrado no Auth: o staging aceita http://localhost:5173/oauth/callback.
 const redirectUri = () => env.VITE_OAUTH_REDIRECT_URI ?? `${window.location.origin}/oauth/callback`;

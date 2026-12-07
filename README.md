@@ -20,6 +20,11 @@ npm run build      # confere tipos e gera dist/
 | `/pedido/:id` | Etapas do pedido, rastreio e avaliação | 3, 4 (Logística) e 5 (Avaliações) |
 | `/pedidos` | Histórico | 3 (Pedidos) |
 | `/entrar` | Login | 1 (Identidade) |
+| `/cadastro` | Criar conta de cliente, loja ou entregador | 1 (Identidade) |
+| `/loja`, `/loja/:id/cardapio` | Restaurantes e cardápio da conta de loja | 2 (Catálogo) |
+| `/entregador` | Fila, entrega atual e trajeto do entregador | 4 (Logística) |
+
+As decisões de integração (gateway, OAuth, idempotência, limites de tempo, degradação) e o motivo de cada uma estão em [docs/DECISOES.md](docs/DECISOES.md).
 
 ## Mock e API real
 
@@ -54,7 +59,7 @@ Com `VITE_MODE_LOGISTICA=real`, o front usa o serviço de Despacho ([IS_delivery
 - O checkout pede o endereço de entrega em texto e o frete vem de `POST /api/v1/fretes/calcular`, pela distância até a loja. Se a Logística não responder, vale a taxa da loja.
 - Com o pagamento aprovado, o Zeppel cria o despacho (`POST /api/v1/despachos`), papel que seria do Checkout (Eq. 3), que não está no ar.
 - O status do pedido (preparando, saiu para entrega, entregue), o entregador e a moto no trajeto vêm de `GET /api/v1/despachos/rastreio?pedido_id=...`. Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
-- Quem avança a entrega (coleta, saída, entrega) é o entregador, no front da Logística ([logistica-front](https://github.com/gabigabi210/logistica-front)). Para testar sem ele, avance o status no Swagger do Despacho com `PATCH /api/v1/despachos/{id}/status`, usando o `pedido_id` do comprovante.
+- Quem avança a entrega (coleta, saída, entrega) é o entregador, na área `/entregador` do Zeppel ou no front da Logística ([logistica-front](https://github.com/gabigabi210/logistica-front)).
 
 ### Áreas por papel
 
@@ -88,6 +93,16 @@ Para a demonstração completa:
 2. Aqui, copie `.env.example` para `.env.local` e rode `npm run dev`.
 
 Os serviços da Eq. 1 ficam no plano gratuito do Render e podem levar de 30 a 60 s para acordar no primeiro acesso.
+
+### Cadastro
+
+`/cadastro` cria a conta direto no Perfis (`POST /clientes`, `/lojas` ou `/entregadores`), que libera CORS para o domínio do Zeppel. Depois, a pessoa entra pelo Auth como em qualquer login. Cada tipo de conta pede:
+
+- **Cliente:** CPF e data de nascimento.
+- **Loja:** CNPJ, razão social e endereço. O CEP preenche o resto pela consulta do Perfis.
+- **Entregador:** CPF, data de nascimento e veículo. Placa e CNH só para moto e carro.
+
+O formulário confere os dígitos dos documentos com as mesmas regras do Perfis, e o Perfis valida de novo. A `Idempotency-Key` sai de um resumo dos dados sem a senha, então "Tentar de novo" depois de um timeout retoma o mesmo cadastro em vez de criar outro. Documentos e senha não ficam gravados no navegador.
 
 ## Publicar
 
