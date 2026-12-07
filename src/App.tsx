@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { Cadastro } from "./pages/Cadastro";
 import { Carrinho } from "./pages/Carrinho";
 import { Entrar } from "./pages/Entrar";
 import { EntregadorPage } from "./pages/Entregador";
@@ -21,6 +22,7 @@ export default function App() {
             <Route path="restaurante/:id" element={<RestaurantePage />} />
             <Route path="carrinho" element={<Carrinho />} />
             <Route path="entrar" element={<Entrar />} />
+            <Route path="cadastro" element={<Cadastro />} />
             <Route path="oauth/callback" element={<RetornoLogin />} />
             <Route path="pedidos" element={<PedidosPage />} />
             <Route path="pedido/:id" element={<PedidoPage />} />

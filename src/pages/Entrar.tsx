@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { entrar, ErroApi, iniciarLogin, loginPelaIdentidade } from "../api";
 import { useSessao } from "../store";
 
@@ -36,6 +36,9 @@ function EntrarPelaIdentidade({ voltar }: { voltar: string }) {
       <button type="button" className="botao" onClick={ir} disabled={indo}>
         {indo ? "Abrindo o login…" : "Entrar com a Identidade"}
       </button>
+      <p className="mudo">
+        Ainda não tem conta? <Link to="/cadastro">Criar conta</Link> de cliente, loja ou entregador.
+      </p>
     </section>
   );
 }

@@ -50,6 +50,8 @@ export class ErroApi extends Error {
   }
 }
 
+const TEMPO_LIMITE_MS = 60_000;
+
 async function http<T>(
   base: string,
   caminho: string,
@@ -58,15 +60,24 @@ async function http<T>(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opcoes.token) headers.Authorization = `Bearer ${opcoes.token}`;
   if (opcoes.chave) headers["Idempotency-Key"] = opcoes.chave;
+  // Sem limite, uma chamada a um serviço travado deixaria a tela carregando para sempre. 60 s cobre o
+  // Render acordando (os serviços gratuitos dormem sem uso).
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
   let resp: Response;
   try {
     resp = await fetch(`${base}${caminho}`, {
       method: opcoes.metodo ?? "GET",
       headers,
       body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
+      signal: controle.signal,
     });
   } catch {
-    throw new ErroApi("Serviço indisponível. Tente de novo em instantes.", 503);
+    throw controle.signal.aborted
+      ? new ErroApi("O serviço demorou demais para responder. Tente de novo em instantes.", 504)
+      : new ErroApi("Serviço indisponível. Tente de novo em instantes.", 503);
+  } finally {
+    clearTimeout(limite);
   }
   const dados = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
   if (!resp.ok) {
@@ -81,6 +92,8 @@ async function http<T>(
 // Sem a variável: tudo simulado no navegador.
 export const loginPelaIdentidade = () => modoReal("IDENTIDADE");
 export { concluirLogin, encerrarSessao, ErroIdentidade, iniciarLogin, sessaoExpirada } from "./identidade";
+export { buscarCep, cadastrarConta, ErroCadastro } from "./cadastro";
+export type { DadosCadastro, EnderecoCadastro, TipoConta, TipoVeiculo } from "./cadastro";
 
 export async function entrar(email: string, senha: string): Promise<Usuario> {
   if (env.VITE_MODE_IDENTIDADE === "local") {
