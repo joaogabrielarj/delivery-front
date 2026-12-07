@@ -73,7 +73,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .restaurante { display: flex; gap: 14px; align-items: center; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio); padding: 14px; text-decoration: none; color: inherit; }
 .restaurante:hover { border-color: var(--marca); }
 .restaurante--fechado { opacity: .6; }
-.restaurante__logo { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 36px; flex: none; }
+.restaurante__logo { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 36px; flex: none; overflow: hidden; }
+.restaurante__logo img, .loja__icone img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .restaurante__info { display: flex; flex-direction: column; min-width: 0; }
 .restaurante__nome { font-weight: 800; font-size: 17px; }
 .restaurante__meta { color: var(--mudo); font-size: 14px; }
@@ -84,6 +85,7 @@ button, input, textarea { font: inherit; color: inherit; }
 /* restaurante */
 .loja { border-radius: var(--raio); padding: 22px; display: flex; gap: 18px; align-items: center; }
 .loja__icone { font-size: 56px; }
+.loja__icone:has(img) { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; flex: none; }
 .loja h1 { margin: 0; }
 .loja p { margin: 0; }
 .itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }

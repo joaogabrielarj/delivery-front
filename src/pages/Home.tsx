@@ -8,6 +8,7 @@ export function Home() {
   const [restaurantes, setRestaurantes] = useState<Restaurante[] | null>(null);
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState("");
+  const [erro, setErro] = useState("");
 
   useEffect(() => {
     void listarCategorias().then(setCategorias);
@@ -16,7 +17,17 @@ export function Home() {
   useEffect(() => {
     let ativo = true;
     const t = setTimeout(() => {
-      void listarRestaurantes(busca, categoria).then((r) => ativo && setRestaurantes(r));
+      listarRestaurantes(busca, categoria)
+        .then((r) => {
+          if (!ativo) return;
+          setErro("");
+          setRestaurantes(r);
+        })
+        .catch((e: unknown) => {
+          if (!ativo) return;
+          setErro(e instanceof Error ? e.message : "Não foi possível carregar os restaurantes.");
+          setRestaurantes([]);
+        });
     }, 150);
     return () => {
       ativo = false;
@@ -65,7 +76,9 @@ export function Home() {
 
       <section>
         <h2>Restaurantes</h2>
-        {restaurantes === null ? (
+        {erro ? (
+          <p className="vazio">Não foi possível carregar os restaurantes agora ({erro}). Tente de novo em instantes.</p>
+        ) : restaurantes === null ? (
           <p className="vazio">Carregando restaurantes…</p>
         ) : restaurantes.length === 0 ? (
           <p className="vazio">Nenhum restaurante encontrado. Tente outra busca ou categoria.</p>

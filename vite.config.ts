@@ -9,7 +9,18 @@ const destino = (porta: number) => ({
   rewrite: (caminho: string) => caminho.replace(/^\/api\/[a-z]+/, ''),
 })
 
+// Catálogo (Eq. 2): direto no Render; /api/catalogo/<serviço>/api/... vira https://catalogo-<serviço>.onrender.com/api/...
+const catalogo = (servico: string) => ({
+  target: `https://catalogo-${servico}.onrender.com`,
+  changeOrigin: true,
+  secure: true,
+  rewrite: (caminho: string) => caminho.replace(new RegExp(`^/api/catalogo/${servico}`), ''),
+})
+
 const proxy = {
+  '/api/catalogo/busca': catalogo('busca'),
+  '/api/catalogo/restaurantes': catalogo('restaurantes'),
+  '/api/catalogo/cardapio': catalogo('cardapio'),
   '/api/identidade': destino(8001),
   '/api/pedidos': destino(8008),
   '/api/pagamentos': destino(8013),

@@ -1,6 +1,6 @@
 // Camada de API: uma função por operação, com modo mock ou real por equipe.
 // Variáveis (veja o README): VITE_MODE_<EQUIPE>=real e VITE_<EQUIPE>_URL.
-// Hoje só o Financeiro (Eq. 5) tem API real; as outras usam mock até publicarem o Swagger.
+// Com API real: Catálogo (Eq. 2) e Financeiro (Eq. 5); as outras usam mock até publicarem o Swagger.
 import { sessaoExpirada } from "./identidade";
 import { cardapio, categorias, cupons, restaurantes } from "./mock/data";
 import type {
@@ -89,12 +89,111 @@ export async function entrar(email: string, senha: string): Promise<Usuario> {
 }
 
 // ---------- Eq. 2: Catálogo ----------
+// VITE_MODE_CATALOGO=real: Busca, Restaurantes e Cardápio da Eq. 2 (MarcusV4/CatalogosDelivery).
+// O front chama {VITE_CATALOGO_URL}/busca, /restaurantes e /cardapio no próprio domínio, e o proxy
+// (deploy/Caddyfile na imagem; vite.config.ts no dev) repassa para o Render, sem depender de CORS.
+// Valores em centavos, como no Catálogo.
+const CATALOGO = () => env.VITE_CATALOGO_URL ?? "/api/catalogo";
+
+// Categorias de restaurante do Catálogo (enum CategoriaRestaurante) agrupadas nas da tela inicial.
+const GRUPOS_CATALOGO: Record<string, string[]> = {
+  lanches: ["HAMBURGUERIA", "LANCHONETE"],
+  pizza: ["PIZZARIA", "COMIDA_ITALIANA"],
+  japonesa: ["COMIDA_JAPONESA", "COMIDA_CHINESA"],
+  brasileira: ["COMIDA_BRASILEIRA", "COMIDA_REGIONAL", "MARMITARIA", "CHURRASCARIA"],
+  doces: ["DOCERIA", "SORVETERIA", "ACAI", "PADARIA"],
+  saudavel: ["COMIDA_SAUDAVEL", "COMIDA_VEGETARIANA_E_VEGANA"],
+};
+const grupoDe = (cat: string) => Object.keys(GRUPOS_CATALOGO).find((g) => GRUPOS_CATALOGO[g].includes(cat));
+const VISUAL_GRUPO: Record<string, { cor: string; icone: string }> = {
+  lanches: { cor: "#ffe2c7", icone: "🍔" },
+  pizza: { cor: "#ffd9d6", icone: "🍕" },
+  japonesa: { cor: "#e0f0ea", icone: "🍣" },
+  brasileira: { cor: "#fff1bf", icone: "🍛" },
+  doces: { cor: "#fbdcec", icone: "🍰" },
+  saudavel: { cor: "#dcf0d2", icone: "🥗" },
+};
+const rotulo = (enumValor: string) =>
+  enumValor
+    .replace(/^COMIDA_/, "")
+    .replace(/_E_/g, " e ")
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase())
+    .replace(/^Acai$/, "Açaí")
+    .replace(/^Arabe$/, "Árabe");
+
+interface RestauranteCatalogo {
+  restauranteId: number;
+  restauranteNome: string;
+  categoriaRestaurante: string;
+  statusRestaurante: string;
+  taxaEntrega: number;
+  pedidoMinimo: number | null;
+  tempoEstimadoMin: number;
+  tempoEstimadoMax: number;
+  abertoAgora: boolean;
+  urlImagem?: string | null;
+}
+
+interface ProdutoCatalogo {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  preco: number;
+  disponivel: boolean;
+  categoria: string;
+  restauranteId: number;
+}
+
+function deCatalogo(r: RestauranteCatalogo): Restaurante {
+  const visual = VISUAL_GRUPO[grupoDe(r.categoriaRestaurante) ?? ""] ?? { cor: "#eeeeee", icone: "🍽️" };
+  return {
+    id: String(r.restauranteId),
+    nome: r.restauranteNome,
+    categoria: rotulo(r.categoriaRestaurante),
+    tempoMin: r.tempoEstimadoMin,
+    tempoMax: r.tempoEstimadoMax,
+    freteCentavos: r.taxaEntrega,
+    aberto: r.abertoAgora,
+    urlImagem: r.urlImagem ?? undefined,
+    pedidoMinimoCentavos: r.pedidoMinimo,
+    ...visual,
+  };
+}
+
+// Seções do cardápio a partir do enum CategoriaProduto, na ordem em que aparecem na tela.
+const SECOES_PRODUTO: Record<string, { secao: string; icone: string }> = {
+  ENTRADA: { secao: "Entradas", icone: "🥟" },
+  PRATO_PRINCIPAL: { secao: "Pratos principais", icone: "🍛" },
+  LANCHE: { secao: "Lanches", icone: "🍔" },
+  PIZZA: { secao: "Pizzas", icone: "🍕" },
+  ORIENTAL: { secao: "Orientais", icone: "🍣" },
+  VEGETARIANO: { secao: "Vegetarianos", icone: "🥗" },
+  SALGADO: { secao: "Salgados", icone: "🥐" },
+  SOBREMESA: { secao: "Sobremesas", icone: "🍰" },
+  BEBIDA: { secao: "Bebidas", icone: "🥤" },
+};
+const ORDEM_SECOES = Object.keys(SECOES_PRODUTO);
+
+const naoEncontrado = (e: unknown) => e instanceof ErroApi && (e.status === 404 || e.status === 400);
+
 export async function listarCategorias(): Promise<Categoria[]> {
+  if (modoReal("CATALOGO")) return categorias;
   await espera(120);
   return categorias;
 }
 
 export async function listarRestaurantes(busca = "", categoria = ""): Promise<Restaurante[]> {
+  if (modoReal("CATALOGO")) {
+    const q = new URLSearchParams({ size: "100" });
+    if (busca.trim()) q.set("nome", busca.trim());
+    const pagina = await http<{ conteudo: RestauranteCatalogo[] }>(`${CATALOGO()}/busca`, `/api/busca/restaurantes?${q}`);
+    return pagina.conteudo
+      .filter((r) => !categoria || (GRUPOS_CATALOGO[categoria] ?? []).includes(r.categoriaRestaurante))
+      .map(deCatalogo)
+      .sort((a, b) => Number(b.aberto) - Number(a.aberto));
+  }
   await espera(200);
   const q = busca.trim().toLowerCase();
   return restaurantes.filter(
@@ -103,6 +202,37 @@ export async function listarRestaurantes(busca = "", categoria = ""): Promise<Re
 }
 
 export async function obterRestaurante(id: string): Promise<{ restaurante: Restaurante; itens: ItemCardapio[] } | null> {
+  if (modoReal("CATALOGO")) {
+    if (!/^\d+$/.test(id)) return null;
+    try {
+      const [r, produtos] = await Promise.all([
+        http<RestauranteCatalogo>(`${CATALOGO()}/restaurantes`, `/api/restaurantes/${id}`),
+        http<ProdutoCatalogo[]>(`${CATALOGO()}/cardapio`, `/api/restaurantes/${id}/cardapio`).catch((e) => {
+          if (naoEncontrado(e)) return [] as ProdutoCatalogo[];
+          throw e;
+        }),
+      ]);
+      const itens = produtos
+        .filter((p) => p.disponivel)
+        .sort((a, b) => ORDEM_SECOES.indexOf(a.categoria) - ORDEM_SECOES.indexOf(b.categoria))
+        .map((p) => {
+          const s = SECOES_PRODUTO[p.categoria] ?? { secao: "Outros", icone: "🍽️" };
+          return {
+            id: String(p.id),
+            restauranteId: String(p.restauranteId),
+            nome: p.nome,
+            descricao: p.descricao ?? "",
+            precoCentavos: p.preco,
+            secao: s.secao,
+            icone: s.icone,
+          };
+        });
+      return { restaurante: deCatalogo(r), itens };
+    } catch (e) {
+      if (naoEncontrado(e)) return null;
+      throw e;
+    }
+  }
   await espera(200);
   const restaurante = restaurantes.find((r) => r.id === id);
   return restaurante ? { restaurante, itens: cardapio.filter((i) => i.restauranteId === id) } : null;
