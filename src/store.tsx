@@ -43,7 +43,11 @@ const SessaoCtx = createContext<Sessao | null>(null);
 const CarrinhoCtx = createContext<Carrinho | null>(null);
 
 export function Provedores({ children }: { children: ReactNode }) {
-  const [usuario, setUsuario] = useState<Usuario | null>(() => lerLocal<Usuario>("zeppel.usuario"));
+  // Um login real com o token já vencido não volta: a pessoa entra de novo (com SSO, sem senha).
+  const [usuario, setUsuario] = useState<Usuario | null>(() => {
+    const salvo = lerLocal<Usuario>("zeppel.usuario");
+    return salvo?.expiraEm !== undefined && salvo.expiraEm <= Date.now() ? null : salvo;
+  });
   // O carrinho sobrevive a recarregar a página.
   const salvo = useMemo(
     () => lerLocal<{ restaurante: Restaurante | null; itens: ItemCarrinho[]; cupom: Cupom | null }>("zeppel.carrinho"),

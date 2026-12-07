@@ -1,6 +1,7 @@
 // Camada de API: uma função por operação, com modo mock ou real por equipe.
 // Variáveis (veja o README): VITE_MODE_<EQUIPE>=real e VITE_<EQUIPE>_URL.
 // Hoje só o Financeiro (Eq. 5) tem API real; as outras usam mock até publicarem o Swagger.
+import { sessaoExpirada } from "./identidade";
 import { cardapio, categorias, cupons, restaurantes } from "./mock/data";
 import type {
   Categoria,
@@ -65,10 +66,15 @@ async function http<T>(
 }
 
 // ---------- Eq. 1: Identidade ----------
+// VITE_MODE_IDENTIDADE=real: login real da Eq. 1 (OAuth, ver ./identidade.ts), sem formulário próprio.
+// VITE_MODE_IDENTIDADE=local: mock da Identidade que sobe com o compose do Financeiro (POST /tokens).
+// Sem a variável: tudo simulado no navegador.
+export const loginPelaIdentidade = () => modoReal("IDENTIDADE");
+export { concluirLogin, encerrarSessao, ErroIdentidade, iniciarLogin, sessaoExpirada } from "./identidade";
+
 export async function entrar(email: string, senha: string): Promise<Usuario> {
-  if (modoReal("IDENTIDADE")) {
-    // Contrato do mock da Identidade (Eq. 1): POST /tokens {sub, papel, email, nome} -> {access_token}.
-    // Quando a Eq. 1 publicar o login real, só este bloco muda.
+  if (env.VITE_MODE_IDENTIDADE === "local") {
+    // Contrato do mock da Identidade: POST /tokens {sub, papel, email, nome} -> {access_token}.
     const id = email.split("@")[0].replace(/[^a-z0-9-]/gi, "-").toLowerCase();
     const nome = id;
     const r = await http<{ access_token: string }>(urlDe("IDENTIDADE"), "/tokens", {
@@ -183,6 +189,13 @@ export async function obterRastreio(pedidoId: string): Promise<Rastreio> {
 }
 
 // ---------- Eq. 5: Financeiro ----------
+const SESSAO_EXPIRADA = "Sua sessão expirou. Saia e entre de novo.";
+
+// O token da Eq. 1 vale 25 min; vencido, o Financeiro responde 401.
+function exigirSessao(usuario: Usuario) {
+  if (sessaoExpirada(usuario)) throw new ErroApi(SESSAO_EXPIRADA, 401);
+}
+
 export async function pagar(
   pedido: Pedido,
   metodo: MetodoPagamento,
@@ -190,6 +203,7 @@ export async function pagar(
   usuario: Usuario,
 ): Promise<Pagamento> {
   if (modoReal("FINANCEIRO")) {
+    exigirSessao(usuario);
     try {
       // Enquanto a Eq. 3 não está no ar, registramos o pedido no mock dela para o Pagamentos poder consultá-lo.
       await http(PEDIDOS_MOCK(), `/pedidos/${pedido.id}`, {
@@ -209,7 +223,12 @@ export async function pagar(
           metodo: "POST",
           token: usuario.token,
           chave: `pedido-${pedido.id}`,
-          corpo: { pedido_id: pedido.id, metodo, cartao: metodo === "cartao_credito" ? cartao : undefined },
+          corpo: {
+            pedido_id: pedido.id,
+            metodo,
+            // O Pagamentos aceita só dígitos no número ("4111 1111..." daria 422).
+            cartao: metodo === "cartao_credito" && cartao ? { ...cartao, numero: cartao.numero.replace(/\D/g, "") } : undefined,
+          },
         },
       );
       const aprovado: Pagamento = {
@@ -230,6 +249,7 @@ export async function pagar(
         };
         return { id: "", pedidoId: pedido.id, status: "recusado", motivoRecusa: motivos[e.motivo ?? ""] ?? "Recusado pelo emissor." };
       }
+      if (e instanceof ErroApi && e.status === 401) throw new ErroApi(SESSAO_EXPIRADA, 401);
       throw e;
     }
   }
@@ -267,22 +287,28 @@ function guardarPagamento(pedido: Pedido, pagamento: Pagamento) {
 
 export async function avaliar(nova: NovaAvaliacao, usuario: Usuario): Promise<void> {
   if (modoReal("FINANCEIRO")) {
+    exigirSessao(usuario);
     // A Eq. 4 ainda não existe: marcamos o pedido como entregue no mock da Eq. 3, que é o que Avaliações confere.
     await http(PEDIDOS_MOCK(), `/pedidos/${nova.pedidoId}`, {
       metodo: "PATCH",
       token: usuario.token,
       corpo: { status: "entregue" },
     });
-    await http(AVALIACOES(), "/v1/avaliacoes", {
-      metodo: "POST",
-      token: usuario.token,
-      corpo: {
-        pedido_id: nova.pedidoId,
-        nota_restaurante: nova.notaRestaurante,
-        nota_entrega: nova.notaEntrega,
-        comentario: nova.comentario || undefined,
-      },
-    });
+    try {
+      await http(AVALIACOES(), "/v1/avaliacoes", {
+        metodo: "POST",
+        token: usuario.token,
+        corpo: {
+          pedido_id: nova.pedidoId,
+          nota_restaurante: nova.notaRestaurante,
+          nota_entrega: nova.notaEntrega,
+          comentario: nova.comentario || undefined,
+        },
+      });
+    } catch (e) {
+      if (e instanceof ErroApi && e.status === 401) throw new ErroApi(SESSAO_EXPIRADA, 401);
+      throw e;
+    }
     return;
   }
   await espera(500);

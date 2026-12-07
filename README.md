@@ -33,15 +33,34 @@ VITE_AVALIACOES_URL=http://localhost:8015
 
 | Equipe | Variável de modo | URL |
 |---|---|---|
-| 1 Identidade | `VITE_MODE_IDENTIDADE` | `VITE_IDENTIDADE_URL` |
+| 1 Identidade | `VITE_MODE_IDENTIDADE` (`real` ou `local`) | `VITE_IDENTIDADE_AUTH_URL` e `VITE_IDENTIDADE_PERFIS_URL` (`real`, padrão: staging da Eq. 1); `VITE_IDENTIDADE_URL` (`local`) |
 | 2 Catálogo | `VITE_MODE_CATALOGO` | `VITE_CATALOGO_URL` |
 | 3 Checkout | `VITE_MODE_PEDIDOS` | `VITE_PEDIDOS_URL` |
 | 4 Logística | `VITE_MODE_LOGISTICA` | `VITE_LOGISTICA_URL` |
 | 5 Financeiro | `VITE_MODE_FINANCEIRO` | `VITE_PAGAMENTOS_URL`, `VITE_AVALIACOES_URL` |
 
-Estado atual: só o Financeiro (pagamento e avaliação) tem integração real escrita; as demais equipes seguem em mock até publicarem o Swagger. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
+Estado atual: a Identidade (login) e o Financeiro (pagamento e avaliação) têm integração real escrita; as demais equipes seguem em mock até publicarem o Swagger. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
 
 No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste: `PRIMEIRA` (15%) e `ZEPPEL10` (10%).
+
+## Login pela Identidade (Eq. 1)
+
+Com `VITE_MODE_IDENTIDADE=real` (veja o `.env.example`), o Zeppel usa o login real da Eq. 1. Ele segue o Authorization Code com PKCE, pela página de login hospedada no Auth:
+
+1. "Entrar com a Identidade" gera o verificador PKCE e o `state` e leva o navegador para `GET /v1/oauth/autorizar` (`client_id=delivery-app`). O Zeppel nunca vê a senha.
+2. Depois do login, o Auth volta para `/oauth/callback` com um código de uso único. O Zeppel confere o `state` e troca o código e o verificador em `POST /v1/oauth/tokens`.
+3. O access token é um JWT RS256 de 25 min. O `sub` (UUID da conta) vira o `cliente_id` dos pedidos, e o papel precisa ser `CLIENTE`. O nome e o e-mail vêm de `GET /clientes/{id}` no Perfis (sem `/v1`).
+4. Pagamento e avaliação levam o token no `Authorization: Bearer`, e o Financeiro valida a assinatura pelo JWKS da Eq. 1. Com o token vencido, a tela pede para entrar de novo; com a sessão SSO do Auth (7 dias), a volta é imediata.
+5. Sair revoga a sessão no Auth (`POST /v1/oauth/revogar`).
+
+O Auth só aceita a volta em endereços cadastrados. No staging, `http://localhost:5173/oauth/callback` está cadastrado, então abra o Zeppel por `http://localhost:5173`.
+
+Para a demonstração completa:
+
+1. No `delivery-financeiro`, crie o `.env` com a Eq. 1 real (`JWKS_URL`, `JWT_*` e `IDENTIDADE_*`, como no `.env.example` de lá) e rode `docker compose --profile mocks up -d --build`.
+2. Aqui, copie `.env.example` para `.env.local` e rode `npm run dev`.
+
+Os serviços da Eq. 1 ficam no plano gratuito do Render e podem levar de 30 a 60 s para acordar no primeiro acesso.
 
 ## Contribuição
 

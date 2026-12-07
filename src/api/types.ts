@@ -6,6 +6,10 @@ export interface Usuario {
   email: string;
   papel: Papel;
   token: string;
+  /** Só no login real da Identidade: para encerrar a sessão no Auth. */
+  refreshToken?: string;
+  /** Só no login real da Identidade: quando o access token vence (ms desde a época). */
+  expiraEm?: number;
 }
 
 export interface Categoria {
