@@ -56,6 +56,18 @@ Com `VITE_MODE_LOGISTICA=real`, o front usa o serviço de Despacho ([IS_delivery
 - O status do pedido (preparando, saiu para entrega, entregue), o entregador e a moto no trajeto vêm de `GET /api/v1/despachos/rastreio?pedido_id=...`. Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
 - Quem avança a entrega (coleta, saída, entrega) é o entregador, no front da Logística ([logistica-front](https://github.com/gabigabi210/logistica-front)). Para testar sem ele, avance o status no Swagger do Despacho com `PATCH /api/v1/despachos/{id}/status`, usando o `pedido_id` do comprovante.
 
+### Áreas por papel
+
+O login da Identidade (Eq. 1) traz um papel por conta, e o Zeppel mostra a área de cada um:
+
+| Papel | Área | APIs |
+|---|---|---|
+| `cliente` | Compra: restaurantes, sacola, frete, pagamento, rastreio e avaliação | Catálogo, Logística (Despacho), Financeiro |
+| `loja` | `/loja`: cadastra e edita os próprios restaurantes, abre e fecha, e cuida do cardápio (`/loja/:id/cardapio`) | Catálogo (Restaurantes e Cardápio), com o token da loja |
+| `entregador` | `/entregador`: entra na fila, recebe a entrega, confirma coleta, saída e entrega, e simula o trajeto | Logística (Frota e Tracking com o token; Despacho sem token) |
+
+O Catálogo só deixa a conta dona alterar um restaurante. Um restaurante cadastrado pelo Zeppel já entra aberto todos os dias, e o endereço precisa ser real, porque a Logística calcula o frete a partir dele. O entregador precisa estar cadastrado na Frota (o admin da Eq. 4 importa a conta do Perfis). A Frota e o Tracking também passam pelo proxy em `/api/logistica/{frota,tracking}/...`.
+
 No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste: `PRIMEIRA` (15%) e `ZEPPEL10` (10%).
 
 ## Login pela Identidade (Eq. 1)

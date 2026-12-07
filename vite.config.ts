@@ -23,6 +23,8 @@ const proxy = {
   '/api/catalogo/restaurantes': render('catalogo', 'restaurantes'),
   '/api/catalogo/cardapio': render('catalogo', 'cardapio'),
   '/api/logistica/despacho': render('logistica', 'despacho'),
+  '/api/logistica/frota': render('logistica', 'frota'),
+  '/api/logistica/tracking': render('logistica', 'tracking'),
   '/api/identidade': destino(8001),
   '/api/pedidos': destino(8008),
   '/api/pagamentos': destino(8013),
