@@ -2,7 +2,7 @@
 // Variáveis (veja o README): VITE_MODE_<EQUIPE>=real e VITE_<EQUIPE>_URL.
 // Com API real: Identidade (Eq. 1), Catálogo (Eq. 2), Logística (Eq. 4) e Financeiro (Eq. 5);
 // o Checkout (Eq. 3) segue em mock.
-import { sessaoExpirada } from "./identidade";
+import { AUTH, PERFIS, sessaoExpirada } from "./identidade";
 import { cardapio, categorias, cupons, restaurantes } from "./mock/data";
 import type {
   Categoria,
@@ -50,7 +50,7 @@ export class ErroApi extends Error {
   }
 }
 
-const TEMPO_LIMITE_MS = 60_000;
+const TEMPO_LIMITE_MS = 90_000;
 
 async function http<T>(
   base: string,
@@ -60,8 +60,8 @@ async function http<T>(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opcoes.token) headers.Authorization = `Bearer ${opcoes.token}`;
   if (opcoes.chave) headers["Idempotency-Key"] = opcoes.chave;
-  // Sem limite, uma chamada a um serviço travado deixaria a tela carregando para sempre. 60 s cobre o
-  // Render acordando (os serviços gratuitos dormem sem uso).
+  // Sem limite, uma chamada a um serviço travado deixaria a tela carregando para sempre. 90 s cobre o
+  // Render acordando (os serviços gratuitos dormem sem uso; a Logística leva perto de 80 s).
   const controle = new AbortController();
   const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
   let resp: Response;
@@ -823,4 +823,86 @@ export function validarCartao(c: DadosCartao | null): string | null {
   if (fim <= new Date()) return "Cartão vencido.";
   if (!/^\d{3,4}$/.test(c.cvv)) return "CVV inválido: use 3 ou 4 dígitos.";
   return null;
+}
+
+// ---------- Status da integração ----------
+// A página /status consulta o endpoint de saúde de cada serviço que o Zeppel usa, pelo mesmo caminho
+// que as telas usam (gateway, mesmo domínio ou direto). Serve para acordar o Render antes da demo e
+// para mostrar na hora qual equipe caiu, em vez de uma tela de erro genérica.
+
+export type Caminho = "gateway" | "mesmo domínio" | "direto";
+
+export interface ServicoMonitorado {
+  equipe: string;
+  servico: string;
+  papel: string;
+  caminho: Caminho;
+  /** false: a equipe está em mock neste build (o serviço é consultado mesmo assim). */
+  real: boolean;
+  url: string;
+  /** O mock de pedidos não tem rota de saúde exposta: um 404 em JSON dele já prova que está no ar. */
+  aceita404?: boolean;
+}
+
+export interface SaudeServico {
+  ok: boolean;
+  ms: number;
+  detalhe: string;
+}
+
+export function servicosMonitorados(): ServicoMonitorado[] {
+  const cat = CATALOGO();
+  const log = urlDe("LOGISTICA");
+  const fin = modoReal("FINANCEIRO");
+  return [
+    { equipe: "1 Identidade", servico: "Auth", papel: "Login (OAuth + PKCE) e tokens", caminho: "direto", real: modoReal("IDENTIDADE"), url: `${AUTH}/health` },
+    { equipe: "1 Identidade", servico: "Perfis", papel: "Cadastro de contas e nome do cliente", caminho: "direto", real: modoReal("IDENTIDADE"), url: `${PERFIS}/health/db` },
+    { equipe: "2 Catálogo", servico: "Busca", papel: "Lista e busca de restaurantes", caminho: "gateway", real: modoReal("CATALOGO"), url: `${cat}/busca/actuator/health` },
+    { equipe: "2 Catálogo", servico: "Restaurantes", papel: "Dados, horários e área da loja", caminho: "gateway", real: modoReal("CATALOGO"), url: `${cat}/restaurantes/actuator/health` },
+    { equipe: "2 Catálogo", servico: "Cardápio", papel: "Itens e preços", caminho: "gateway", real: modoReal("CATALOGO"), url: `${cat}/cardapio/actuator/health` },
+    { equipe: "3 Checkout", servico: "Pedidos (mock)", papel: "Registro do pedido antes do pagamento", caminho: "mesmo domínio", real: false, url: `${PEDIDOS_MOCK()}/pedidos/verificacao-status`, aceita404: true },
+    { equipe: "4 Logística", servico: "Despacho", papel: "Frete, despacho e rastreio", caminho: "gateway", real: modoReal("LOGISTICA"), url: `${log}/despacho/saude` },
+    { equipe: "4 Logística", servico: "Frota", papel: "Entregador e fila", caminho: "gateway", real: modoReal("LOGISTICA"), url: `${log}/frota/saude` },
+    { equipe: "4 Logística", servico: "Tracking", papel: "Posição do entregador", caminho: "gateway", real: modoReal("LOGISTICA"), url: `${log}/tracking/saude` },
+    { equipe: "5 Financeiro", servico: "Pagamentos", papel: "Pix e cartão", caminho: "mesmo domínio", real: fin, url: `${PAGAMENTOS()}/saude/pronto` },
+    { equipe: "5 Financeiro", servico: "Avaliações", papel: "Notas do pedido", caminho: "mesmo domínio", real: fin, url: `${AVALIACOES()}/saude/pronto` },
+    { equipe: "5 Financeiro", servico: "Notificações", papel: "E-mails de pagamento e entrega", caminho: "mesmo domínio", real: fin, url: `${env.VITE_NOTIFICACOES_URL ?? "/notificacoes"}/saude/pronto` },
+  ];
+}
+
+/** Consulta a saúde de um serviço. Nunca lança erro: devolve ok=false com o motivo. */
+export async function verificarServico(s: ServicoMonitorado): Promise<SaudeServico> {
+  const inicio = performance.now();
+  const ms = () => Math.round(performance.now() - inicio);
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+  try {
+    const resp = await fetch(s.url, { cache: "no-store", signal: controle.signal });
+    const tipo = resp.headers.get("content-type") ?? "";
+    // Sem JSON, quem respondeu foi o index.html do Zeppel: a rota não chegou ao serviço.
+    if (!tipo.includes("json")) return { ok: false, ms: ms(), detalhe: `HTTP ${resp.status}, a rota não chegou ao serviço` };
+    const corpo = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+    const fora = ["DOWN", "erro", "error"].includes(String(corpo.status ?? "")) || corpo.banco === "DOWN";
+    const ok = !fora && (resp.ok || (s.aceita404 === true && resp.status === 404));
+    return { ok, ms: ms(), detalhe: ok ? `HTTP ${resp.status}` : `HTTP ${resp.status}${fora ? ", serviço ou banco fora" : ""}` };
+  } catch {
+    return {
+      ok: false,
+      ms: ms(),
+      detalhe: controle.signal.aborted ? `sem resposta em ${TEMPO_LIMITE_MS / 1000} s` : "sem conexão (rede ou CORS)",
+    };
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+/** Commit publicado (gravado em /versao.json no build da imagem); "local" fora da imagem. */
+export async function versaoDoZeppel(): Promise<string> {
+  try {
+    const resp = await fetch("/versao.json", { cache: "no-store" });
+    const dados = (await resp.json()) as { versao?: string };
+    return dados.versao || "local";
+  } catch {
+    return "local";
+  }
 }

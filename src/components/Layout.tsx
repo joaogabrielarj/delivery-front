@@ -39,6 +39,7 @@ export function Layout() {
             {papel === "loja" ? <NavLink to="/loja">Minha loja</NavLink> : null}
             {papel === "entregador" ? <NavLink to="/entregador">Entregas</NavLink> : null}
             {papel === "cliente" ? <NavLink to="/pedidos">Pedidos</NavLink> : null}
+            <NavLink to="/status">Status</NavLink>
             {usuario ? (
               <button type="button" className="link" onClick={sairDaConta}>
                 Sair ({usuario.nome})

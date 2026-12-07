@@ -44,8 +44,8 @@ export type DadosCadastro =
 
 const ROTA: Record<TipoConta, string> = { cliente: "/clientes", loja: "/lojas", entregador: "/entregadores" };
 
-// O Render dorme sem uso e pode levar quase um minuto para acordar.
-const TEMPO_LIMITE_MS = 60_000;
+// O Render dorme sem uso e pode levar mais de um minuto para acordar.
+const TEMPO_LIMITE_MS = 90_000;
 
 export class ErroCadastro extends Error {
   status: number;

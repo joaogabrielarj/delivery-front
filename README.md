@@ -23,6 +23,7 @@ npm run build      # confere tipos e gera dist/
 | `/cadastro` | Criar conta de cliente, loja ou entregador | 1 (Identidade) |
 | `/loja`, `/loja/:id/cardapio` | Restaurantes e cardápio da conta de loja | 2 (Catálogo) |
 | `/entregador` | Fila, entrega atual e trajeto do entregador | 4 (Logística) |
+| `/status` | Saúde de cada serviço integrado e versão no ar | todas |
 
 As decisões de integração (gateway, OAuth, idempotência, limites de tempo, degradação) e o motivo de cada uma estão em [docs/DECISOES.md](docs/DECISOES.md).
 
@@ -113,7 +114,11 @@ O `Dockerfile` gera uma imagem com o build estático, servida por um Caddy míni
 - mock de pedidos em `/api/pedidos`;
 - login real da Eq. 1.
 
-O pipeline de deploy do `delivery-financeiro` constrói essa imagem a partir da `main` deste repositório, publica no GHCR e a sobe na VM atrás do Caddy de lá. Para publicar uma mudança daqui, rode o workflow *Deploy* do `delivery-financeiro`.
+O Zeppel está no ar em https://financeiro-eq5.179.236.226.77.sslip.io, numa VPS dividida com outro projeto, atrás do Caddy de entrada do `delivery-financeiro`. Esse Caddy cuida do HTTPS, das APIs do Financeiro e do gateway para o Render.
+
+**Deploy automático:** cada push na `main` passa por lint e build e vira a imagem `ghcr.io/joaogabrielarj/zeppel:<commit>`. Em seguida, ela entra no ar na VPS, com healthcheck, volta automática para a versão anterior se falhar e smoke test pelo domínio. A configuração, a segurança da chave SSH e o rollback estão em [docs/DEPLOY.md](docs/DEPLOY.md). PRs e a `dev` passam pelo CI (lint e build).
+
+A página `/status` mostra a saúde de cada serviço das cinco equipes e o commit que está no ar (`/versao.json`).
 
 O endereço de volta do login no domínio publicado (`https://<domínio>/oauth/callback`) precisa estar cadastrado no Auth da Eq. 1, e a origem precisa estar no CORS do Auth e do Perfis.
 

@@ -5,7 +5,7 @@
 import type { Papel, Usuario } from "./types";
 
 const env = import.meta.env as Record<string, string | undefined>;
-const AUTH = env.VITE_IDENTIDADE_AUTH_URL ?? "https://identidade-auth-staging.onrender.com";
+export const AUTH = env.VITE_IDENTIDADE_AUTH_URL ?? "https://identidade-auth-staging.onrender.com";
 // As rotas de cliente do Perfis não têm o prefixo /v1 (só /v1/perfis, que é do worker do Financeiro).
 export const PERFIS = env.VITE_IDENTIDADE_PERFIS_URL ?? "https://identidade-perfis-staging.onrender.com";
 const CLIENT_ID = env.VITE_OAUTH_CLIENT_ID ?? "delivery-app";

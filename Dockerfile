@@ -28,6 +28,11 @@ ENV VITE_MODE_IDENTIDADE=$VITE_MODE_IDENTIDADE \
     VITE_PEDIDOS_URL=$VITE_PEDIDOS_URL
 RUN npm run build
 
+# Commit do build, servido em /versao.json: o deploy confere que a versão nova entrou no ar, e a
+# página /status mostra qual versão está publicada.
+ARG VERSAO=local
+RUN printf '{"versao":"%s"}\n' "$VERSAO" > dist/versao.json
+
 FROM caddy:2.10.2-alpine
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
