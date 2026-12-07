@@ -1,0 +1,133 @@
+name: Deploy
+
+# Cada push na main vira uma imagem no GHCR (tag = commit) e entra no ar na VPS. Passo a passo,
+# variáveis e rollback: docs/DEPLOY.md.
+#
+# Rollback: "Run workflow" com o commit de uma versão anterior em "versao". Pula o build e
+# implanta a imagem que já está no GHCR.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Commit (40 caracteres) já publicado, para voltar a ele. Vazio: build da main."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Um deploy por vez; o seguinte espera o anterior terminar (não cancela no meio).
+concurrency:
+  group: deploy-zeppel
+  cancel-in-progress: false
+
+env:
+  IMAGEM: ghcr.io/joaogabrielarj/zeppel
+
+jobs:
+  imagem:
+    name: lint, build e imagem
+    if: inputs.versao == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # Falha aqui, antes de publicar, se o lint ou os tipos quebrarem.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push (${{ github.sha }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          build-args: VERSAO=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGEM }}:${{ github.sha }}
+            ${{ env.IMAGEM }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: deploy na VPS
+    needs: imagem
+    # Sem a variável VPS_HOST (VPS ainda não configurada), publica a imagem e para aqui.
+    if: >-
+      always() && vars.VPS_HOST != '' &&
+      (needs.imagem.result == 'success' || (needs.imagem.result == 'skipped' && inputs.versao != ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: producao
+      url: ${{ vars.ZEPPEL_URL }}/status
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSAO: ${{ inputs.versao || github.sha }}
+    steps:
+      - name: Conferir a versão
+        run: |
+          [[ "$VERSAO" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::versao precisa ser um commit de 40 caracteres"; exit 1; }
+
+      - name: Configurar o SSH
+        env:
+          CHAVE: ${{ secrets.VPS_CHAVE_SSH }}
+          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          # A chave do servidor fica fixada na variável: sem ela, o deploy não confia em quem responder.
+          [ -n "$KNOWN_HOSTS" ] || { echo "::error::cadastre a variável VPS_KNOWN_HOSTS (docs/DEPLOY.md)"; exit 1; }
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # A chave só consegue rodar o implantar-zeppel.sh (command= no authorized_keys da VPS).
+      - name: Implantar ${{ env.VERSAO }}
+        env:
+          HOST: ${{ vars.VPS_HOST }}
+          USUARIO: ${{ vars.VPS_USUARIO }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          printf '%s' "$TOKEN" |
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes
+          "$USUARIO@$HOST" "implantar $VERSAO ${{ github.actor }}"
+
+      # Confere de fora, pelo domínio, que a versão no ar é a que acabou de ser implantada.
+      - name: Smoke test
+        env:
+          URL: ${{ vars.ZEPPEL_URL }}
+        run: |
+          for i in $(seq 1 12); do
+            no_ar="$(curl -fsS --max-time 10 "$URL/versao.json" | sed -n 's/.*"versao":"\([^"]*\)".*/\1/p' || true)"
+            if [ "$no_ar" = "$VERSAO" ]; then
+              curl -fsS -o /dev/null --max-time 10 "$URL/" && echo "Zeppel $VERSAO no ar em $URL" && exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$URL/versao.json não mostra $VERSAO"
+          exit 1
+
+      - name: Remover a chave SSH do runner
+        if: always()
+        run: rm -f ~/.ssh/deploy

@@ -92,7 +92,7 @@ navegador ──► Auth e Perfis (Eq. 1), direto: eles liberam CORS para o dom�
 ## 7. Limite de tempo e degradação controlada
 
 **Decisão:**
-- Toda chamada tem um limite de 60 segundos. O valor cobre o tempo que o Render gratuito leva para acordar.
+- Toda chamada tem um limite de 90 segundos. O valor cobre o tempo que o Render gratuito leva para acordar: medimos cerca de 80 s na Logística.
 - Quando um serviço secundário falha, o fluxo principal continua:
 
 | Falha | O que acontece |
@@ -148,8 +148,43 @@ navegador ──► Auth e Perfis (Eq. 1), direto: eles liberam CORS para o dom�
 
 **Por quê:** é a minimização de dados da LGPD. O que o sistema não guarda não tem como vazar.
 
+## 13. Página de status com a saúde de cada serviço
+
+**Decisão:** a página `/status` consulta, ao mesmo tempo, o endpoint de saúde dos 12 serviços que o Zeppel usa:
+
+| Equipe | Endpoint de saúde |
+|---|---|
+| 1 Identidade | `/health` |
+| 2 Catálogo | `/actuator/health` |
+| 4 Logística | `/saude` |
+| 5 Financeiro | `/saude/pronto` |
+
+Cada serviço é consultado pelo mesmo caminho que as telas usam (gateway, mesmo domínio ou direto). A página mostra se o serviço está no ar, o tempo de resposta e o motivo da falha, e também o commit do Zeppel que está publicado.
+
+**Por quê:** é observabilidade do ponto de vista de quem consome os serviços. Se um serviço cair na hora da demo, a página aponta qual foi, em vez de mostrar só uma tela de erro. Abrir a página antes também acorda o Render. Como cada serviço é consultado pelo próprio caminho, um erro no gateway aparece aqui, e não só a queda do serviço.
+
+**Custo:** a página mostra o estado no momento da consulta, sem histórico nem alerta. O passo seguinte seria um monitor externo, como o Uptime Kuma, com alerta.
+
+## 14. Deploy contínuo com uma chave que só implanta
+
+**Decisão:** cada push na `main`:
+1. passa por lint e build;
+2. vira uma imagem no GHCR com o commit como tag;
+3. entra no ar na VPS por SSH;
+4. passa por um smoke test que confere `/versao.json` pelo domínio.
+
+A chave SSH do GitHub fica presa a um script com `command=` no `authorized_keys`. Esse script troca só o contêiner do Zeppel, espera o healthcheck e volta para a versão anterior se a nova não ficar saudável. Os detalhes estão em [DEPLOY.md](DEPLOY.md).
+
+**Por quê:**
+- Deploy manual depende de quem lembra os comandos e é fácil de esquecer um passo.
+- Cada versão no ar é um commit identificável, e voltar atrás é implantar outro commit.
+- A chave restrita segue o menor privilégio: se ela vazar, quem a tiver só consegue implantar uma imagem já publicada.
+- A VPS é dividida com outro projeto, por isso o deploy não toca em nada além do contêiner do Zeppel.
+
+**Custo:** o Caddy de entrada e os serviços do Financeiro continuam com deploy manual, porque o pipeline de lá foi feito para uma VM exclusiva.
+
 ## Limitações conhecidas
 
 - **Checkout (Eq. 3):** sem deploy. Por isso o Zeppel registra o pedido no mock e pede o despacho à Logística, papel que seria do Checkout.
-- **Render gratuito:** os serviços dormem, e a primeira chamada pode levar até um minuto.
+- **Render gratuito:** os serviços dormem, e a primeira chamada pode levar cerca de 80 s. Abra a página `/status` antes de usar.
 - **Sessão no `localStorage`:** ver a decisão 4.

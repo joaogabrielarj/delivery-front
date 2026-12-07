@@ -10,6 +10,7 @@ import { Home } from "./pages/Home";
 import { PedidoPage, PedidosPage } from "./pages/Pedido";
 import { RestaurantePage } from "./pages/Restaurante";
 import { RetornoLogin } from "./pages/RetornoLogin";
+import { Status } from "./pages/Status";
 import { Provedores } from "./store";
 
 export default function App() {
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="loja" element={<PainelLoja />} />
             <Route path="loja/:id/cardapio" element={<PainelCardapio />} />
             <Route path="entregador" element={<EntregadorPage />} />
+            <Route path="status" element={<Status />} />
             <Route path="*" element={<p className="vazio">Página não encontrada.</p>} />
           </Route>
         </Routes>

@@ -197,3 +197,17 @@ select { width: 100%; padding: 12px 14px; border: 1px solid #cfc9c6; border-radi
 .painel-item h2, .painel-item h3, .painel-item p { margin: 0; }
 .marcar { display: flex; gap: 8px; align-items: center; font-weight: 700; }
 .marcar input { width: auto; }
+
+/* status da integração */
+.status-linha { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+.status-linha:first-of-type { border-top: 0; }
+.status-linha__texto .etiqueta { margin-left: 6px; }
+.status-linha__via { font-size: 13px; }
+.status-linha__resultado { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.status-ponto { width: 12px; height: 12px; border-radius: 50%; background: var(--linha); }
+.status-ponto--ok { background: var(--ok); }
+.status-ponto--fora { background: var(--erro); }
+.status-ponto--acordando { background: #e0a800; animation: pulsar 1.2s ease-in-out infinite; }
+@keyframes pulsar { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .status-ponto--acordando { animation: none; } }
+@media (max-width: 760px) { .status-linha { grid-template-columns: auto 1fr; } .status-linha__resultado { grid-column: 2; text-align: left; } }
