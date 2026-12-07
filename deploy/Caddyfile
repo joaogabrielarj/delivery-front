@@ -28,6 +28,12 @@
 			header_up Host {upstream_hostport}
 		}
 	}
+	# Logística (Eq. 4): o Zeppel usa só o Despacho (frete, despacho e rastreio).
+	handle_path /api/logistica/despacho/* {
+		reverse_proxy https://logistica-despacho.onrender.com {
+			header_up Host {upstream_hostport}
+		}
+	}
 
 	handle {
 		try_files {path} /index.html

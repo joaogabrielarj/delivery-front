@@ -34,6 +34,8 @@ export interface Restaurante {
   urlImagem?: string;
   /** Só no Catálogo real: valor mínimo dos itens, sem a entrega. */
   pedidoMinimoCentavos?: number | null;
+  /** Só no Catálogo real: endereço da loja em texto, origem da entrega para a Logística. */
+  endereco?: string;
 }
 
 export interface ItemCardapio {
@@ -58,7 +60,7 @@ export interface Cupom {
 
 export type MetodoPagamento = "pix" | "cartao_credito";
 
-export type StatusPedido = "em_preparo" | "saiu_para_entrega" | "entregue";
+export type StatusPedido = "em_preparo" | "saiu_para_entrega" | "entregue" | "cancelado";
 
 export interface Pedido {
   id: string;
@@ -73,6 +75,19 @@ export interface Pedido {
   status: StatusPedido;
   pagamento?: Pagamento;
   criadoEm: string;
+  /** Endereço de entrega em texto (rua, número, bairro, cidade e UF), como a Logística pede. */
+  enderecoEntrega?: string;
+  /** Endereço da loja, quando o Catálogo o informa. */
+  enderecoRestaurante?: string;
+  /** true quando a Logística já respondeu sobre este pedido: daí em diante o status vem só dela. */
+  rastreioReal?: boolean;
+}
+
+export interface Frete {
+  freteCentavos: number;
+  distanciaMetros?: number;
+  /** "logistica": calculado pela Eq. 4 pela distância; "loja": taxa fixa do restaurante. */
+  origem: "logistica" | "loja";
 }
 
 export interface Pagamento {
@@ -86,9 +101,15 @@ export interface Pagamento {
 }
 
 export interface Rastreio {
+  /** Vazio enquanto nenhum entregador foi alocado. */
   entregador: string;
   etaMin: number;
   progresso: number; // 0 a 1 do trajeto
+  /** Status do pedido segundo a Logística (só no modo real). */
+  status?: StatusPedido;
+  distanciaRestanteMetros?: number;
+  /** Só no modo real: a Logística não respondeu e a tela mostra o último status conhecido. */
+  aviso?: string;
 }
 
 export interface NovaAvaliacao {
