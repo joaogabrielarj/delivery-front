@@ -41,9 +41,20 @@ VITE_AVALIACOES_URL=http://localhost:8015
 
 Estado atual: a Identidade (login), o Catálogo (restaurantes, busca e cardápio), a Logística (frete, despacho e rastreio) e o Financeiro (pagamento e avaliação) têm integração real escrita; o Checkout (Eq. 3) segue em mock, sem deploy publicado.
 
-A Logística (Eq. 4, `Glauco-Siq/IS_delivery_logistica`) é chamada pelo Despacho em `/api/logistica/despacho/...`, que o proxy repassa para `logistica-despacho.onrender.com`. O checkout pede o endereço de entrega em texto e o frete vem da distância calculada pela Logística (se ela não responder, vale a taxa da loja). Com o pagamento aprovado, o Zeppel cria o despacho, papel que seria do Checkout, e a tela do pedido mostra o status e o entregador do rastreio. O avanço da entrega (coleta, saída, entrega) é feito pelo entregador no front da Logística (`gabigabi210/logistica-front`). Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
+Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
 
-O Catálogo (Eq. 2, `MarcusV4/CatalogosDelivery`) só libera CORS para `localhost`. Por isso o front chama o próprio domínio em `/api/catalogo/{busca,restaurantes,cardapio}/...` e um proxy repassa para `catalogo-<serviço>.onrender.com`: o Vite no desenvolvimento (`vite.config.ts`) e o Caddy da imagem em produção (`deploy/Caddyfile`). O Render dorme sem uso, então a primeira chamada pode levar perto de um minuto. Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
+### Catálogo (Eq. 2)
+
+O Catálogo ([CatalogosDelivery](https://github.com/MarcusV4/CatalogosDelivery)) só libera CORS para `localhost`. Por isso o front chama o próprio domínio em `/api/catalogo/{busca,restaurantes,cardapio}/...` e um proxy repassa para `catalogo-<serviço>.onrender.com`: o Vite no desenvolvimento (`vite.config.ts`) e o Caddy da imagem em produção (`deploy/Caddyfile`). O Render dorme sem uso, então a primeira chamada pode levar perto de um minuto.
+
+### Logística (Eq. 4)
+
+Com `VITE_MODE_LOGISTICA=real`, o front usa o serviço de Despacho ([IS_delivery_logistica](https://github.com/Glauco-Siq/IS_delivery_logistica)) em `/api/logistica/despacho/...`, que o proxy repassa para `logistica-despacho.onrender.com` (a Logística também só libera CORS para `localhost`).
+
+- O checkout pede o endereço de entrega em texto e o frete vem de `POST /api/v1/fretes/calcular`, pela distância até a loja. Se a Logística não responder, vale a taxa da loja.
+- Com o pagamento aprovado, o Zeppel cria o despacho (`POST /api/v1/despachos`), papel que seria do Checkout (Eq. 3), que não está no ar.
+- O status do pedido (preparando, saiu para entrega, entregue), o entregador e a moto no trajeto vêm de `GET /api/v1/despachos/rastreio?pedido_id=...`. Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
+- Quem avança a entrega (coleta, saída, entrega) é o entregador, no front da Logística ([logistica-front](https://github.com/gabigabi210/logistica-front)). Para testar sem ele, avance o status no Swagger do Despacho com `PATCH /api/v1/despachos/{id}/status`, usando o `pedido_id` do comprovante.
 
 No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste: `PRIMEIRA` (15%) e `ZEPPEL10` (10%).
 
