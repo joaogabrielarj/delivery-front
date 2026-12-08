@@ -94,26 +94,50 @@ export async function iniciarLogin(voltar = "/"): Promise<void> {
 const PAPEIS: Record<string, Exclude<Papel, "admin">> = { CLIENTE: "cliente", LOJA: "loja", ENTREGADOR: "entregador" };
 const ROTULO_PAPEL: Record<Papel, string> = { cliente: "Cliente", loja: "Loja", entregador: "Entregador", admin: "Admin" };
 
-// Loja e entregador não têm o perfil de cliente no Perfis: o nome sai do próprio token, se vier.
+// Sem o perfil, o nome sai do próprio token, se vier, ou do papel da conta.
 function nomeDoToken(claims: Record<string, unknown>, papel: Papel): { nome: string; email: string } {
   const email = typeof claims.email === "string" ? claims.email : "";
   const nome = typeof claims.name === "string" ? claims.name : email.split("@")[0] || ROTULO_PAPEL[papel];
   return { nome, email };
 }
 
-async function nomeEEmail(id: string, token: string): Promise<{ nome: string; email: string }> {
+// Rota do perfil da própria conta no Perfis, para cada papel. Só a própria conta (ou um admin) lê.
+const ROTA_PERFIL: Partial<Record<Papel, (id: string) => string>> = {
+  cliente: (id) => `/clientes/${id}`,
+  loja: (id) => `/lojas/${id}/perfil`,
+  entregador: (id) => `/entregadores/${id}`,
+};
+
+export interface EnderecoPerfil {
+  cep: string;
+  logradouro: string;
+  numero: string;
+  complemento: string | null;
+  bairro: string;
+  cidade: string;
+  uf: string;
+}
+
+/** Perfil da própria conta no Perfis (Eq. 1). Null se não der para ler: o perfil é só para exibir e preencher formulários. */
+export async function lerPerfil(
+  usuario: Pick<Usuario, "id" | "papel" | "token">,
+): Promise<{ nome?: string; email?: string; telefone?: string; descricao?: string | null; endereco?: EnderecoPerfil } | null> {
+  const rota = ROTA_PERFIL[usuario.papel];
+  if (!rota) return null;
   try {
-    const resp = await fetch(`${PERFIS}/clientes/${encodeURIComponent(id)}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const resp = await fetch(`${PERFIS}${rota(encodeURIComponent(usuario.id))}`, {
+      headers: { Authorization: `Bearer ${usuario.token}` },
     });
-    if (resp.ok) {
-      const perfil = (await resp.json()) as { nome?: string; email?: string };
-      return { nome: perfil.nome ?? "Cliente", email: perfil.email ?? "" };
-    }
+    return resp.ok ? await resp.json() : null;
   } catch {
-    /* o nome é só para exibir: segue sem ele */
+    return null;
   }
-  return { nome: "Cliente", email: "" };
+}
+
+async function nomeEEmail(id: string, token: string, papel: Papel, claims: Record<string, unknown>): Promise<{ nome: string; email: string }> {
+  const doToken = nomeDoToken(claims, papel);
+  const perfil = await lerPerfil({ id, papel, token });
+  return { nome: perfil?.nome || doToken.nome, email: perfil?.email || doToken.email };
 }
 
 async function trocarCodigo(busca: string): Promise<{ usuario: Usuario; voltar: string }> {
@@ -148,8 +172,7 @@ async function trocarCodigo(busca: string): Promise<{ usuario: Usuario; voltar: 
     throw new ErroIdentidade("O Zeppel atende contas de cliente, loja e entregador.", 403);
   }
   const id = String(claims.sub);
-  const { nome, email } =
-    papel === "cliente" ? await nomeEEmail(id, tokens.access_token) : nomeDoToken(claims, papel);
+  const { nome, email } = await nomeEEmail(id, tokens.access_token, papel, claims);
   return {
     usuario: {
       id,

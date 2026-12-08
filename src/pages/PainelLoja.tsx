@@ -5,6 +5,7 @@ import {
   alterarStatusRestaurante,
   CATEGORIAS_RESTAURANTE,
   ErroApi,
+  lerPerfil,
   listarMeusRestaurantes,
   salvarRestaurante,
   TAXA_ENTREGA_MINIMA_CENTAVOS,
@@ -23,8 +24,9 @@ const vazio: DadosRestaurante = {
   numero: "",
   complemento: null,
   bairro: "",
-  cidade: "Garanhuns",
-  estado: "PE",
+  // Um restaurante novo começa com os dados do cadastro da loja na Identidade (ver FormRestaurante).
+  cidade: "",
+  estado: "",
   cep: "",
   restauranteTelefone: "",
   taxaEntrega: 500,
@@ -208,6 +210,39 @@ function FormRestaurante({
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const campo = <K extends keyof DadosRestaurante>(k: K, v: DadosRestaurante[K]) => setD((x) => ({ ...x, [k]: v }));
+
+  // Restaurante novo: preenche com o nome, o telefone e o endereço do cadastro da loja (Perfis, Eq. 1).
+  // Só os campos ainda vazios, para não apagar o que a pessoa já digitou enquanto o Perfis respondia.
+  useEffect(() => {
+    if (restaurante) return;
+    let ativo = true;
+    void lerPerfil(usuario).then((perfil) => {
+      if (!ativo || !perfil) return;
+      const e = perfil.endereco;
+      const doPerfil: Partial<DadosRestaurante> = {
+        restauranteNome: perfil.nome,
+        restauranteDesc: perfil.descricao ?? undefined,
+        restauranteTelefone: perfil.telefone,
+        logradouro: e?.logradouro,
+        numero: e?.numero,
+        complemento: e?.complemento ?? undefined,
+        bairro: e?.bairro,
+        cidade: e?.cidade,
+        estado: e?.uf,
+        cep: e?.cep,
+      };
+      setD((x) => {
+        const novo = { ...x };
+        for (const [k, v] of Object.entries(doPerfil) as [keyof DadosRestaurante, unknown][]) {
+          if (typeof v === "string" && v && !x[k]) (novo as Record<string, unknown>)[k] = v;
+        }
+        return novo;
+      });
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [restaurante, usuario]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
