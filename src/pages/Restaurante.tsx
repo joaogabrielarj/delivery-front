@@ -46,7 +46,7 @@ export function RestaurantePage() {
           <p>
             {r.nota !== undefined ? `★ ${r.nota.toFixed(1)} · ` : ""}
             {r.categoria} · {r.tempoMin}-{r.tempoMax} min ·{" "}
-            {`Entrega ${reais(r.freteCentavos)}`}
+            {`Entrega a partir de ${reais(r.freteCentavos)}`}
             {r.pedidoMinimoCentavos ? ` · Pedido mínimo ${reais(r.pedidoMinimoCentavos)}` : ""}
           </p>
         </div>

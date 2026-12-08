@@ -179,7 +179,7 @@ export function Carrinho() {
           {erroFrete ? <p className="erro" role="alert">{erroFrete}</p> : null}
           {frete?.origem === "logistica" && frete.distanciaMetros !== undefined ? (
             <p className="mudo" role="status">
-              Frete calculado pela Logística: {km(frete.distanciaMetros)} da loja.
+              Frete calculado pela Logística pela distância: {km(frete.distanciaMetros)} da loja.
             </p>
           ) : null}
         </section>
