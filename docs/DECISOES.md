@@ -6,7 +6,7 @@ O Zeppel é o front único da plataforma de delivery. Ele integra os serviços d
 |---|---|---|
 | 1 Identidade | Auth, Perfis, RBAC | Render |
 | 2 Catálogo | Busca, Restaurantes, Cardápio | Render |
-| 3 Checkout | Pedidos | sem deploy, em mock |
+| 3 Checkout | Carrinho, Pedidos | Render; o Zeppel usa o mock |
 | 4 Logística | Despacho, Frota, Tracking | Render |
 | 5 Financeiro | Pagamentos, Avaliações | VPS, junto do Zeppel |
 
@@ -36,7 +36,7 @@ navegador ──► Auth e Perfis (Eq. 1), direto: eles liberam CORS para o dom�
 
 **Decisão:** `VITE_MODE_<EQUIPE>=real` liga a API real de cada equipe separadamente. Sem a variável, a equipe roda em mock com o mesmo contrato.
 
-**Por quê:** as equipes entregam em ritmos diferentes. O front não fica parado esperando a equipe mais lenta, e a demonstração não cai se um serviço sair do ar. O Checkout (Eq. 3) continua em mock porque não tem deploy publicado.
+**Por quê:** as equipes entregam em ritmos diferentes. O front não fica parado esperando a equipe mais lenta, e a demonstração não cai se um serviço sair do ar. O Checkout (Eq. 3) só publicou em 07/12, e o Zeppel continua no mock de Pedidos.
 
 **Custo:** o mock pode divergir do serviço real. Por isso cada mock segue o contrato publicado pela equipe, e as diferenças viram issues para ela.
 
@@ -185,6 +185,6 @@ A chave SSH do GitHub fica presa a um script com `command=` no `authorized_keys`
 
 ## Limitações conhecidas
 
-- **Checkout (Eq. 3):** sem deploy. Por isso o Zeppel registra o pedido no mock e pede o despacho à Logística, papel que seria do Checkout.
+- **Checkout (Eq. 3):** publicou em 07/12, perto da apresentação. O Zeppel continua registrando o pedido no mock e pedindo o despacho à Logística, papel que seria do Checkout. O Pagamentos procura o pedido no mock e no Checkout real, então o checkout da Eq. 3 também paga.
 - **Render gratuito:** os serviços dormem, e a primeira chamada pode levar cerca de 80 s. Abra a página `/status` antes de usar.
 - **Sessão no `localStorage`:** ver a decisão 4.

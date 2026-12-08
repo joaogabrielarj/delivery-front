@@ -1,7 +1,8 @@
 // Camada de API: uma função por operação, com modo mock ou real por equipe.
 // Variáveis (veja o README): VITE_MODE_<EQUIPE>=real e VITE_<EQUIPE>_URL.
 // Com API real: Identidade (Eq. 1), Catálogo (Eq. 2), Logística (Eq. 4) e Financeiro (Eq. 5);
-// o Checkout (Eq. 3) segue em mock.
+// o Zeppel registra o pedido no mock do Checkout (Eq. 3), e o Pagamentos aceita também os pedidos do
+// Checkout real.
 import { AUTH, PERFIS, sessaoExpirada } from "./identidade";
 import { cardapio, categorias, cupons, restaurantes } from "./mock/data";
 import type {
@@ -486,7 +487,7 @@ const atualizarPedido = (id: string, mudancas: Partial<Pedido>) =>
 // (Caddy de entrada do Financeiro; deploy/Caddyfile na imagem; vite.config.ts no dev).
 // - frete: POST /api/v1/fretes/calcular, pela distância entre a loja e o endereço do cliente;
 // - despacho: POST /api/v1/despachos quando o pagamento é aprovado. Seria papel do Checkout (Eq. 3),
-//   que não está no ar. Repetir o mesmo pedidoId não cria outro despacho;
+//   mas o Zeppel registra o pedido no mock. Repetir o mesmo pedidoId não cria outro despacho;
 // - rastreio: GET /api/v1/despachos/rastreio?pedido_id=, que já traz o status do pedido.
 // O endereço da loja vai junto: hoje o Despacho não consegue buscar a loja só pelo restauranteId.
 // Sem o modo real, o rastreio é simulado pelo tempo.

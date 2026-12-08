@@ -45,7 +45,7 @@ VITE_AVALIACOES_URL=http://localhost:8015
 | 4 Logística | `VITE_MODE_LOGISTICA` | `VITE_LOGISTICA_URL` (padrão `/api/logistica`, repassado ao Render pelo proxy) |
 | 5 Financeiro | `VITE_MODE_FINANCEIRO` | `VITE_PAGAMENTOS_URL`, `VITE_AVALIACOES_URL` |
 
-Estado atual: a Identidade (login), o Catálogo (restaurantes, busca e cardápio), a Logística (frete, despacho e rastreio) e o Financeiro (pagamento e avaliação) têm integração real escrita; o Checkout (Eq. 3) segue em mock, sem deploy publicado.
+Estado atual: a Identidade (login), o Catálogo (restaurantes, busca e cardápio), a Logística (frete, despacho e rastreio) e o Financeiro (pagamento e avaliação) têm integração real escrita; o Checkout (Eq. 3) está no ar desde 07/12, mas o Zeppel ainda registra o pedido no mock; o Pagamentos procura o pedido nas duas fontes, então o checkout da Eq. 3 também paga.
 
 Ao integrar uma equipe, troque o corpo da função correspondente em `src/api/index.ts` mantendo a assinatura e os tipos de `src/api/types.ts`; as telas não mudam.
 
