@@ -91,7 +91,7 @@ async function http<T>(
 // VITE_MODE_IDENTIDADE=local: mock da Identidade que sobe com o compose do Financeiro (POST /tokens).
 // Sem a variável: tudo simulado no navegador.
 export const loginPelaIdentidade = () => modoReal("IDENTIDADE");
-export { concluirLogin, encerrarSessao, ErroIdentidade, iniciarLogin, sessaoExpirada } from "./identidade";
+export { concluirLogin, encerrarSessao, ErroIdentidade, iniciarLogin, lerPerfil, sessaoExpirada } from "./identidade";
 export { buscarCep, cadastrarConta, ErroCadastro } from "./cadastro";
 export type { DadosCadastro, EnderecoCadastro, TipoConta, TipoVeiculo } from "./cadastro";
 
