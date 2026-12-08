@@ -36,6 +36,24 @@ const vazio: DadosRestaurante = {
   urlImagem: null,
 };
 
+// Categoria da loja na Identidade (Eq. 1) → categoria de restaurante do Catálogo (Eq. 2).
+const CATEGORIA_DO_PERFIL: Record<string, string> = {
+  PIZZARIA: "PIZZARIA",
+  HAMBURGUERIA: "HAMBURGUERIA",
+  LANCHONETE: "LANCHONETE",
+  JAPONESA: "COMIDA_JAPONESA",
+  BRASILEIRA: "COMIDA_BRASILEIRA",
+  ITALIANA: "COMIDA_ITALIANA",
+  ARABE: "COMIDA_ARABE",
+  CHINESA: "COMIDA_CHINESA",
+  SAUDAVEL: "COMIDA_SAUDAVEL",
+  DOCERIA: "DOCERIA",
+  ACAITERIA: "ACAI",
+  PADARIA: "PADARIA",
+  BEBIDAS: "OUTROS",
+  OUTROS: "OUTROS",
+};
+
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 
 export function PainelLoja() {
@@ -121,7 +139,7 @@ export function PainelLoja() {
                   {r.logradouro}, {r.numero}, {r.bairro}, {r.cidade}, {r.estado}
                 </p>
                 <p className="mudo">
-                  Entrega {reais(r.taxaEntrega)} · {r.tempoEstimadoMin}-{r.tempoEstimadoMax} min
+                  Entrega a partir de {reais(r.taxaEntrega)} · {r.tempoEstimadoMin}-{r.tempoEstimadoMax} min
                   {r.pedidoMinimo ? ` · Pedido mínimo ${reais(r.pedidoMinimo)}` : ""}
                 </p>
               </div>
@@ -231,11 +249,14 @@ function FormRestaurante({
         estado: e?.uf,
         cep: e?.cep,
       };
+      const categoria = CATEGORIA_DO_PERFIL[perfil.categoria ?? ""];
       setD((x) => {
         const novo = { ...x };
         for (const [k, v] of Object.entries(doPerfil) as [keyof DadosRestaurante, unknown][]) {
           if (typeof v === "string" && v && !x[k]) (novo as Record<string, unknown>)[k] = v;
         }
+        // A categoria nunca está vazia: troca só se ainda for a padrão do formulário.
+        if (categoria && x.categoriaRestaurante === vazio.categoriaRestaurante) novo.categoriaRestaurante = categoria;
         return novo;
       });
     });
