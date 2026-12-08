@@ -215,8 +215,23 @@ export function PedidosPage() {
   const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
   const clienteId = usuario?.id;
   useEffect(() => {
-    if (clienteId) void listarPedidos(clienteId).then(setPedidos);
-  }, [clienteId]);
+    if (!clienteId) return;
+    let ativo = true;
+    void (async () => {
+      const lista = await listarPedidos(clienteId);
+      if (!ativo) return;
+      setPedidos(lista);
+      // O status vem da Logística: consulta os pedidos em andamento, como a página do pedido faz,
+      // senão a lista fica em "preparando" até o cliente abrir o pedido. No máximo os 5 mais recentes.
+      const abertos = lista.filter((p) => p.status !== "entregue" && p.status !== "cancelado").slice(0, 5);
+      if (abertos.length === 0) return;
+      await Promise.allSettled(abertos.map((p) => obterRastreio(p.id, usuario ?? undefined)));
+      if (ativo) setPedidos(await listarPedidos(clienteId));
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [clienteId, usuario]);
   if (!usuario) return <PedeLogin voltar="/pedidos" texto="Entre na sua conta para ver seus pedidos." />;
   if (pedidos === null) return <p className="vazio">Carregando pedidos…</p>;
   return (

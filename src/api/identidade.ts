@@ -121,7 +121,7 @@ export interface EnderecoPerfil {
 /** Perfil da própria conta no Perfis (Eq. 1). Null se não der para ler: o perfil é só para exibir e preencher formulários. */
 export async function lerPerfil(
   usuario: Pick<Usuario, "id" | "papel" | "token">,
-): Promise<{ nome?: string; email?: string; telefone?: string; descricao?: string | null; endereco?: EnderecoPerfil } | null> {
+): Promise<{ nome?: string; email?: string; telefone?: string; descricao?: string | null; categoria?: string | null; endereco?: EnderecoPerfil } | null> {
   const rota = ROTA_PERFIL[usuario.papel];
   if (!rota) return null;
   try {
