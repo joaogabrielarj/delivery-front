@@ -59,7 +59,7 @@ Com `VITE_MODE_LOGISTICA=real`, o front usa o serviço de Despacho ([IS_delivery
 
 - O checkout pede o endereço de entrega em texto e o frete vem de `POST /api/v1/fretes/calcular`, pela distância até a loja. Se a Logística não responder, vale a taxa da loja.
 - Com o pagamento aprovado, o Zeppel cria o despacho (`POST /api/v1/despachos`), papel que seria do Checkout (Eq. 3), que não está no ar.
-- O status do pedido (preparando, saiu para entrega, entregue), o entregador e a moto no trajeto vêm de `GET /api/v1/despachos/rastreio?pedido_id=...`. Se a Logística não aceitar o pedido, a tela volta para o rastreio simulado.
+- O status do pedido (preparando, saiu para entrega, entregue), o entregador e a moto no trajeto vêm de `GET /api/v1/despachos/rastreio?pedido_id=...`. Se a Logística não aceitar o pedido (por exemplo, sem entregador disponível), a tela mostra o motivo e tenta de novo a cada 15 s; a entrega nunca é simulada no modo real.
 - Quem avança a entrega (coleta, saída, entrega) é o entregador, na área `/entregador` do Zeppel ou no front da Logística ([logistica-front](https://github.com/gabigabi210/logistica-front)).
 
 ### Áreas por papel
