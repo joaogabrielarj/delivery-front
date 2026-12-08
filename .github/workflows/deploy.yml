@@ -68,18 +68,38 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # VPS_HOST, VPS_USUARIO, VPS_KNOWN_HOSTS e ZEPPEL_URL valem como variável ou como secret.
+  # Secrets não podem ir no `if:` de um job: este job diz se a VPS já está configurada.
+  configuracao:
+    name: configuração da VPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      pronto: ${{ steps.verificar.outputs.pronto }}
+    steps:
+      - id: verificar
+        env:
+          HOST: ${{ vars.VPS_HOST || secrets.VPS_HOST }}
+          CHAVE: ${{ secrets.VPS_CHAVE_SSH }}
+        run: |
+          if [ -n "$HOST" ] && [ -n "$CHAVE" ]; then
+            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy pulado::falta VPS_HOST ou o secret VPS_CHAVE_SSH; a imagem foi publicada, mas a VPS não foi atualizada (docs/DEPLOY.md)."
+          fi
+
   deploy:
     name: deploy na VPS
-    needs: imagem
-    # Sem a variável VPS_HOST (VPS ainda não configurada), publica a imagem e para aqui.
+    needs: [imagem, configuracao]
+    # Sem VPS_HOST e VPS_CHAVE_SSH (VPS ainda não configurada), publica a imagem e para aqui.
     if: >-
-      always() && vars.VPS_HOST != '' &&
+      always() && needs.configuracao.outputs.pronto == 'true' &&
       (needs.imagem.result == 'success' || (needs.imagem.result == 'skipped' && inputs.versao != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment:
-      name: producao
-      url: ${{ vars.ZEPPEL_URL }}/status
+    environment: producao
     permissions:
       contents: read
       packages: read
@@ -93,20 +113,20 @@ jobs:
       - name: Configurar o SSH
         env:
           CHAVE: ${{ secrets.VPS_CHAVE_SSH }}
-          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$CHAVE" > ~/.ssh/deploy
           chmod 600 ~/.ssh/deploy
           # A chave do servidor fica fixada na variável: sem ela, o deploy não confia em quem responder.
-          [ -n "$KNOWN_HOSTS" ] || { echo "::error::cadastre a variável VPS_KNOWN_HOSTS (docs/DEPLOY.md)"; exit 1; }
+          [ -n "$KNOWN_HOSTS" ] || { echo "::error::cadastre VPS_KNOWN_HOSTS (docs/DEPLOY.md)"; exit 1; }
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       # A chave só consegue rodar o implantar-zeppel.sh (command= no authorized_keys da VPS).
       - name: Implantar ${{ env.VERSAO }}
         env:
-          HOST: ${{ vars.VPS_HOST }}
-          USUARIO: ${{ vars.VPS_USUARIO }}
+          HOST: ${{ vars.VPS_HOST || secrets.VPS_HOST }}
+          USUARIO: ${{ vars.VPS_USUARIO || secrets.VPS_USUARIO }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           printf '%s' "$TOKEN" |
@@ -116,7 +136,7 @@ jobs:
       # Confere de fora, pelo domínio, que a versão no ar é a que acabou de ser implantada.
       - name: Smoke test
         env:
-          URL: ${{ vars.ZEPPEL_URL }}
+          URL: ${{ vars.ZEPPEL_URL || secrets.ZEPPEL_URL }}
         run: |
           for i in $(seq 1 12); do
             no_ar="$(curl -fsS --max-time 10 "$URL/versao.json" | sed -n 's/.*"versao":"\([^"]*\)".*/\1/p' || true)"
