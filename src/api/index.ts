@@ -279,6 +279,9 @@ export async function obterRestaurante(id: string): Promise<{ restaurante: Resta
 // do Catálogo (via gateway). O Catálogo exige o token da loja nas escritas e só deixa a conta dona
 // (ownerUserId = sub do token) alterar o restaurante e o cardápio.
 
+/** Taxa de entrega mínima do Catálogo: R$ 5,00, o valor fixo do frete da Logística. Não existe entrega grátis. */
+export const TAXA_ENTREGA_MINIMA_CENTAVOS = 500;
+
 /** Categorias de restaurante aceitas pelo Catálogo (enum CategoriaRestaurante). */
 export const CATEGORIAS_RESTAURANTE = [
   "HAMBURGUERIA", "LANCHONETE", "PIZZARIA", "COMIDA_ITALIANA", "COMIDA_JAPONESA", "COMIDA_CHINESA",

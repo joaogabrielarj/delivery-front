@@ -239,7 +239,7 @@ export function Carrinho() {
           <div>
             <dt>Entrega</dt>
             <dd>
-              {calculandoFrete ? "Calculando…" : !frete ? "Informe o endereço" : freteCentavos === 0 ? "Grátis" : reais(freteCentavos)}
+              {calculandoFrete ? "Calculando…" : !frete ? "Informe o endereço" : reais(freteCentavos)}
             </dd>
           </div>
           <div className="total"><dt>Total</dt><dd>{reais(total)}</dd></div>
