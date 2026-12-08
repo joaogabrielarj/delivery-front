@@ -190,7 +190,7 @@ export function PedidoPage() {
           ))}
         </ul>
         <dl>
-          <div><dt>Entrega</dt><dd>{pedido.freteCentavos === 0 ? "Grátis" : reais(pedido.freteCentavos)}</dd></div>
+          <div><dt>Entrega</dt><dd>{reais(pedido.freteCentavos)}</dd></div>
           <div className="total"><dt>Total pago</dt><dd>{reais(pedido.totalCentavos)}</dd></div>
         </dl>
       </aside>

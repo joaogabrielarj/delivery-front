@@ -7,6 +7,7 @@ import {
   ErroApi,
   listarMeusRestaurantes,
   salvarRestaurante,
+  TAXA_ENTREGA_MINIMA_CENTAVOS,
 } from "../api";
 import type { DadosRestaurante, RestauranteDaLoja, StatusRestaurante, Usuario } from "../api/types";
 import { reais, useSessao } from "../store";
@@ -214,6 +215,8 @@ function FormRestaurante({
     const taxaEntrega = centavosDe(taxa);
     const pedidoMinimo = minimo.trim() ? centavosDe(minimo) : null;
     if (taxaEntrega === null) return setErro("Taxa de entrega inválida: use um valor como 5,00.");
+    // Mesma regra do Catálogo, para avisar antes de chamar a API.
+    if (taxaEntrega < TAXA_ENTREGA_MINIMA_CENTAVOS) return setErro("A taxa de entrega deve ser de no mínimo R$ 5,00.");
     if (minimo.trim() && pedidoMinimo === null) return setErro("Pedido mínimo inválido: use um valor como 20,00.");
     if (d.tempoEstimadoMax < d.tempoEstimadoMin) return setErro("O tempo máximo precisa ser maior que o mínimo.");
     setEnviando(true);
@@ -297,7 +300,7 @@ function FormRestaurante({
       </div>
       <div className="par">
         <div>
-          <label htmlFor="taxa">Taxa de entrega (R$)</label>
+          <label htmlFor="taxa">Taxa de entrega (R$, mínimo 5,00)</label>
           <input id="taxa" required inputMode="decimal" value={taxa} onChange={(e) => setTaxa(e.target.value)} />
         </div>
         <div>

@@ -14,9 +14,7 @@ export function CartaoRestaurante({ r }: { r: Restaurante }) {
           {r.nota !== undefined ? <><span className="nota">★ {r.nota.toFixed(1)}</span> · </> : null}
           {r.categoria} · {r.tempoMin}-{r.tempoMax} min
         </span>
-        <span className={r.freteCentavos === 0 ? "frete frete--gratis" : "frete"}>
-          {r.aberto ? (r.freteCentavos === 0 ? "Entrega grátis" : `Entrega ${reais(r.freteCentavos)}`) : "Fechado agora"}
-        </span>
+        <span className="frete">{r.aberto ? `Entrega ${reais(r.freteCentavos)}` : "Fechado agora"}</span>
       </span>
     </Link>
   );

@@ -10,12 +10,12 @@ export const categorias: Categoria[] = [
 ];
 
 export const restaurantes: Restaurante[] = [
-  { id: "r1", nome: "Burger do Zé", categoria: "lanches", nota: 4.8, tempoMin: 25, tempoMax: 35, freteCentavos: 0, aberto: true, cor: "#ffe2c7", icone: "🍔" },
+  { id: "r1", nome: "Burger do Zé", categoria: "lanches", nota: 4.8, tempoMin: 25, tempoMax: 35, freteCentavos: 500, aberto: true, cor: "#ffe2c7", icone: "🍔" },
   { id: "r2", nome: "Pizzaria Nonna Lia", categoria: "pizza", nota: 4.7, tempoMin: 35, tempoMax: 50, freteCentavos: 599, aberto: true, cor: "#ffd9d6", icone: "🍕" },
   { id: "r3", nome: "Sushi Garanhuns", categoria: "japonesa", nota: 4.9, tempoMin: 40, tempoMax: 55, freteCentavos: 799, aberto: true, cor: "#e0f0ea", icone: "🍣" },
-  { id: "r4", nome: "Cantinho da Dona Rita", categoria: "brasileira", nota: 4.6, tempoMin: 30, tempoMax: 45, freteCentavos: 499, aberto: true, cor: "#fff1bf", icone: "🍛" },
-  { id: "r5", nome: "Doce Vó Lourdes", categoria: "doces", nota: 4.9, tempoMin: 20, tempoMax: 30, freteCentavos: 0, aberto: true, cor: "#fbdcec", icone: "🍰" },
-  { id: "r6", nome: "Verde Bowl", categoria: "saudavel", nota: 4.5, tempoMin: 25, tempoMax: 40, freteCentavos: 399, aberto: false, cor: "#dcf0d2", icone: "🥗" },
+  { id: "r4", nome: "Cantinho da Dona Rita", categoria: "brasileira", nota: 4.6, tempoMin: 30, tempoMax: 45, freteCentavos: 500, aberto: true, cor: "#fff1bf", icone: "🍛" },
+  { id: "r5", nome: "Doce Vó Lourdes", categoria: "doces", nota: 4.9, tempoMin: 20, tempoMax: 30, freteCentavos: 500, aberto: true, cor: "#fbdcec", icone: "🍰" },
+  { id: "r6", nome: "Verde Bowl", categoria: "saudavel", nota: 4.5, tempoMin: 25, tempoMax: 40, freteCentavos: 500, aberto: false, cor: "#dcf0d2", icone: "🥗" },
 ];
 
 const i = (
