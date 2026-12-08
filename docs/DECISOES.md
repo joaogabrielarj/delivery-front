@@ -163,7 +163,7 @@ Cada serviço é consultado pelo mesmo caminho que as telas usam (gateway, mesmo
 
 **Por quê:** é observabilidade do ponto de vista de quem consome os serviços. Se um serviço cair na hora da demo, a página aponta qual foi, em vez de mostrar só uma tela de erro. Abrir a página antes também acorda o Render. Como cada serviço é consultado pelo próprio caminho, um erro no gateway aparece aqui, e não só a queda do serviço.
 
-**Custo:** a página mostra o estado no momento da consulta, sem histórico nem alerta. O passo seguinte seria um monitor externo, como o Uptime Kuma, com alerta.
+**Custo:** a página mostra só o estado no momento da consulta. O histórico e o alerta ficam com o monitor agendado da decisão 15.
 
 ## 14. Deploy contínuo com uma chave que só implanta
 
@@ -182,6 +182,21 @@ A chave SSH do GitHub fica presa a um script com `command=` no `authorized_keys`
 - A VPS é dividida com outro projeto, por isso o deploy não toca em nada além do contêiner do Zeppel.
 
 **Custo:** o Caddy de entrada e os serviços do Financeiro continuam com deploy manual, porque o pipeline de lá foi feito para uma VM exclusiva.
+
+## 15. Monitor agendado e teste de contrato contra o OpenAPI das equipes
+
+**Decisão:** o workflow `Integração` (`.github/workflows/integracao.yml`) roda a cada 30 minutos, fora do Zeppel:
+- **saúde** (`scripts/saude.mjs`): a mesma consulta da página `/status`, nos 12 serviços e pelos mesmos caminhos. Quem falha tenta de novo uma vez, porque a primeira chamada pode só ter acordado o Render;
+- **contratos** (`scripts/contratos.mjs`): baixa o OpenAPI que cada equipe publica e confere as 31 operações que o Zeppel usa. A rota precisa existir com o método; todo campo que o Zeppel manda precisa ser aceito, e todo campo obrigatório precisa ser mandado; todo campo que a camada `src/api` lê precisa estar na resposta.
+
+Cada execução deixa uma tabela no resumo do Actions, e uma falha manda e-mail do GitHub.
+
+**Por quê:**
+- A página `/status` só mostra o agora, e só quando alguém a abre. O monitor guarda o histórico e avisa sozinho quando uma equipe cai.
+- Os contratos eram conferidos à mão, lendo o Swagger de cada equipe. Se uma equipe renomear um campo ou passar a exigir um campo novo, o teste falha antes de a tela quebrar na demo.
+- Os dois rodam sem dependência nenhuma (Node 22 puro) e sem mexer no app.
+
+**Custo:** o teste confere o que a equipe declara no OpenAPI, não o que o serviço responde de fato; um OpenAPI desatualizado passa. O agendamento do GitHub pode atrasar alguns minutos, então o alerta não é imediato.
 
 ## Limitações conhecidas
 

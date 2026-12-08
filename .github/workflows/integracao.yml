@@ -1,0 +1,41 @@
+name: Integração
+
+# Monitor externo das equipes, a cada 30 minutos:
+# - saúde: os 12 serviços que o Zeppel usa, pelo mesmo caminho das telas (scripts/saude.mjs);
+# - contratos: as rotas e os campos que o Zeppel usa, no OpenAPI de cada equipe (scripts/contratos.mjs).
+# Cada execução fica no histórico do Actions com uma tabela no resumo; uma falha manda e-mail do GitHub.
+# "Run workflow" roda na hora, por exemplo antes de uma demo.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integracao
+  cancel-in-progress: false
+
+jobs:
+  saude:
+    name: saúde dos serviços
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/saude.mjs
+
+  contratos:
+    name: contratos das equipes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/contratos.mjs
