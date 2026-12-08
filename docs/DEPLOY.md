@@ -63,7 +63,7 @@ ssh-keyscan -t ed25519 179.236.226.77 2>/dev/null
 
 Depois de colar a chave privada no GitHub, apague a cópia da VPS com `shred -u /root/zeppel-deploy`. Não mande a chave por chat ou e-mail.
 
-Enquanto `VPS_HOST` não existir, o workflow publica a imagem e pula o deploy, sem falhar.
+`VPS_HOST`, `VPS_USUARIO`, `VPS_KNOWN_HOSTS` e `ZEPPEL_URL` também funcionam se forem cadastradas como secret. Enquanto faltar `VPS_HOST` ou `VPS_CHAVE_SSH`, o workflow publica a imagem e pula o deploy, sem falhar.
 
 ## Rollback
 
