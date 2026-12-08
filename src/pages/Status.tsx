@@ -105,7 +105,8 @@ export function Status() {
 
       <p className="mudo">
         Os serviços do Render dormem sem uso e levam até cerca de 80 s para acordar na primeira consulta. O Checkout
-        (Eq. 3) não tem deploy publicado, por isso o Zeppel usa o mock de pedidos do Financeiro.
+        (Eq. 3) está no ar, mas o Zeppel ainda registra o pedido no mock do Financeiro; o Pagamentos procura o
+        pedido nas duas fontes, então o checkout da Eq. 3 também paga.
       </p>
     </section>
   );
