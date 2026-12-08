@@ -81,7 +81,7 @@ navegador ──► Auth e Perfis (Eq. 1), direto: eles liberam CORS para o dom�
 
 | Operação | Como evita a duplicação |
 |---|---|
-| Pagamento | `Idempotency-Key: pedido-<id>` |
+| Pagamento | `Idempotency-Key: pedido-<id>-<meio>`, com o final e a validade do cartão; repetir sem mudar a sacola reaproveita o mesmo pedido, e `PEDIDO_JA_PAGO` devolve o pagamento já aprovado |
 | Despacho | a Logística aceita um despacho por `pedidoId` |
 | Cadastro | `Idempotency-Key` gerada a partir de um resumo SHA-256 dos dados sem a senha: os mesmos dados geram a mesma chave, e dados diferentes geram outra |
 
@@ -200,6 +200,6 @@ Cada execução deixa uma tabela no resumo do Actions, e uma falha manda e-mail 
 
 ## Limitações conhecidas
 
-- **Checkout (Eq. 3):** publicou em 07/12, perto da apresentação. O Zeppel continua registrando o pedido no mock e pedindo o despacho à Logística, papel que seria do Checkout. O Pagamentos procura o pedido no mock e no Checkout real, então o checkout da Eq. 3 também paga.
+- **Checkout (Eq. 3):** publicou em 07/12, perto da apresentação. O Zeppel continua registrando o pedido no mock e pedindo o despacho à Logística, papel que seria do Checkout. O Pagamentos procura o pedido no mock e no Checkout real, então o checkout da Eq. 3 também paga. Como no mock quem registra o valor é o próprio Zeppel, ele confere no Catálogo, antes de cobrar, se a loja está aberta, se os preços são os atuais e se o pedido mínimo foi atingido; com o Checkout real, essa conta seria do servidor.
 - **Render gratuito:** os serviços dormem, e a primeira chamada pode levar cerca de 80 s. Abra a página `/status` antes de usar.
 - **Sessão no `localStorage`:** ver a decisão 4.

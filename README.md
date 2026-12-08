@@ -16,7 +16,7 @@ npm run build      # confere tipos e gera dist/
 |---|---|---|
 | `/` | Busca, categorias e lista de restaurantes | 2 (Catálogo) |
 | `/restaurante/:id` | Cardápio e adicionar à sacola | 2 (Catálogo) |
-| `/carrinho` | Sacola, cupom e pagamento (Pix ou cartão) | 3 (Checkout) e 5 (Pagamentos) |
+| `/carrinho` | Sacola e pagamento (Pix ou cartão); cupom só no modo simulado | 3 (Checkout) e 5 (Pagamentos) |
 | `/pedido/:id` | Etapas do pedido, rastreio e avaliação | 3, 4 (Logística) e 5 (Avaliações) |
 | `/pedidos` | Histórico | 3 (Pedidos) |
 | `/entrar` | Login | 1 (Identidade) |
@@ -74,7 +74,7 @@ O login da Identidade (Eq. 1) traz um papel por conta, e o Zeppel mostra a área
 
 O Catálogo só deixa a conta dona alterar um restaurante. Um restaurante cadastrado pelo Zeppel já entra aberto todos os dias, e o endereço precisa ser real, porque a Logística calcula o frete a partir dele. O entregador precisa estar cadastrado na Frota (o admin da Eq. 4 importa a conta do Perfis). A Frota e o Tracking também passam pelo proxy em `/api/logistica/{frota,tracking}/...`.
 
-No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste: `PRIMEIRA` (15%) e `ZEPPEL10` (10%).
+No mock do pagamento, cartão final `0002` simula recusa por saldo e final `0119` simula falha da operadora. Cupons de teste, só com o Financeiro simulado: `PRIMEIRA` (15%) e `ZEPPEL10` (10%). Cupom é regra do Checkout (Eq. 3); com o Financeiro real, o campo some, para o desconto não mudar o valor cobrado sem nenhuma equipe validar.
 
 ## Login pela Identidade (Eq. 1)
 
