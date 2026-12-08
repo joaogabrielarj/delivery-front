@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { calcularFrete, criarPedido, ErroApi, pagar, solicitarEntrega, validarCartao, validarCupom } from "../api";
-import type { DadosCartao, Frete, MetodoPagamento } from "../api/types";
+import { calcularFrete, criarPedido, cuponsAtivos, ErroApi, logisticaLigada, pagar, solicitarEntrega, validarCartao, validarCupom } from "../api";
+import type { DadosCartao, Frete, MetodoPagamento, Pedido } from "../api/types";
 import { reais, useCarrinho, useSessao } from "../store";
 
 const cartaoVazio: DadosCartao = { numero: "", titular: "", validade: "", cvv: "" };
@@ -32,6 +32,10 @@ export function Carrinho() {
   const [frete, setFrete] = useState<Frete | null>(null);
   const [calculandoFrete, setCalculandoFrete] = useState(false);
   const [erroFrete, setErroFrete] = useState("");
+  // O pedido da última tentativa e o que ele cobrava. Se o cliente tenta de novo sem mudar a sacola,
+  // o endereço ou o frete (depois de um timeout ou de um cartão recusado), é o mesmo pedido: com a
+  // Idempotency-Key, repetir não cobra duas vezes.
+  const tentativa = useRef<{ assinatura: string; pedido: Pedido } | null>(null);
 
   // O frete é da Logística (Eq. 4): recalcula quando o endereço ou a loja mudam, com uma pausa
   // para não chamar a cada tecla.
@@ -70,10 +74,12 @@ export function Carrinho() {
   }
 
   const restaurante = c.restaurante;
-  const desconto = c.cupom ? Math.round((c.subtotalCentavos * c.cupom.descontoPercentual) / 100) : 0;
+  const desconto = c.cupom && cuponsAtivos() ? Math.round((c.subtotalCentavos * c.cupom.descontoPercentual) / 100) : 0;
   const freteCentavos = frete?.freteCentavos ?? restaurante.freteCentavos;
   const total = c.subtotalCentavos - desconto + freteCentavos;
   const enderecoPronto = endereco.trim().length >= ENDERECO_MINIMO;
+  // Pedido mínimo da loja, sobre o valor dos itens (sem frete nem desconto).
+  const faltaMinimo = Math.max((restaurante.pedidoMinimoCentavos ?? 0) - c.subtotalCentavos, 0);
 
   async function aplicar() {
     setMsgCupom("");
@@ -98,6 +104,10 @@ export function Carrinho() {
       setErro("Só contas de cliente fazem pedidos. Saia e entre com uma conta de cliente.");
       return;
     }
+    if (faltaMinimo > 0) {
+      setErro(`O pedido mínimo desta loja é ${reais(restaurante.pedidoMinimoCentavos ?? 0)} em itens: faltam ${reais(faltaMinimo)}.`);
+      return;
+    }
     if (!enderecoPronto) {
       setErro("Informe o endereço de entrega: rua, número, bairro, cidade e UF.");
       return;
@@ -115,7 +125,12 @@ export function Carrinho() {
     }
     setEnviando(true);
     try {
-      const pedido = await criarPedido(restaurante, c.itens, c.cupom, usuario.id, { endereco, frete });
+      const assinatura = JSON.stringify([usuario.id, restaurante.id, c.itens, c.cupom, endereco.trim(), frete.freteCentavos]);
+      const pedido =
+        tentativa.current?.assinatura === assinatura
+          ? tentativa.current.pedido
+          : await criarPedido(restaurante, c.itens, c.cupom, usuario.id, { endereco, frete });
+      tentativa.current = { assinatura, pedido };
       const pagamento = await pagar(pedido, metodo, metodo === "cartao_credito" ? cartao : null, usuario);
       if (pagamento.status === "recusado") {
         setErro(`Pagamento recusado. ${pagamento.motivoRecusa ?? "Tente outro cartão."}`);
@@ -129,6 +144,7 @@ export function Carrinho() {
       } catch {
         /* sem armazenamento: o endereço não fica salvo */
       }
+      tentativa.current = null;
       c.limpar();
       navegar(`/pedido/${pedido.id}`);
     } catch (err) {
@@ -182,19 +198,26 @@ export function Carrinho() {
               Frete calculado pela Logística pela distância: {km(frete.distanciaMetros)} da loja.
             </p>
           ) : null}
+          {frete?.origem === "loja" && logisticaLigada() ? (
+            <p className="aviso" role="status">
+              A Logística não calculou o frete agora. Vale a taxa da loja, {reais(frete.freteCentavos)}.
+            </p>
+          ) : null}
         </section>
 
-        <section className="cartao">
-          <h2>Cupom</h2>
-          <div className="cupom">
-            <label className="sr" htmlFor="cupom">Código do cupom</label>
-            <input id="cupom" placeholder="Ex.: PRIMEIRA" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-            <button type="button" className="botao botao--contorno" onClick={aplicar} disabled={!codigo.trim()}>
-              Aplicar
-            </button>
-          </div>
-          {msgCupom ? <p className={c.cupom ? "ok" : "erro"} role="status">{msgCupom}</p> : null}
-        </section>
+        {cuponsAtivos() ? (
+          <section className="cartao">
+            <h2>Cupom</h2>
+            <div className="cupom">
+              <label className="sr" htmlFor="cupom">Código do cupom</label>
+              <input id="cupom" placeholder="Ex.: PRIMEIRA" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+              <button type="button" className="botao botao--contorno" onClick={aplicar} disabled={!codigo.trim()}>
+                Aplicar
+              </button>
+            </div>
+            {msgCupom ? <p className={c.cupom ? "ok" : "erro"} role="status">{msgCupom}</p> : null}
+          </section>
+        ) : null}
 
         <section className="cartao">
           <h2>Pagamento</h2>
@@ -226,7 +249,7 @@ export function Carrinho() {
               </div>
             </div>
           ) : (
-            <p className="mudo">O Pix é confirmado na hora, sem digitar nada.</p>
+            <p className="mudo">O Pix é aprovado na hora: o pagamento é real entre as equipes, mas o banco é simulado.</p>
           )}
         </section>
       </div>
@@ -244,8 +267,13 @@ export function Carrinho() {
           </div>
           <div className="total"><dt>Total</dt><dd>{reais(total)}</dd></div>
         </dl>
+        {faltaMinimo > 0 ? (
+          <p className="aviso" role="status">
+            Pedido mínimo de {reais(restaurante.pedidoMinimoCentavos ?? 0)} em itens: faltam {reais(faltaMinimo)}.
+          </p>
+        ) : null}
         {erro ? <p className="erro" role="alert">{erro}</p> : null}
-        <button type="submit" className="botao botao--grande" disabled={enviando || calculandoFrete}>
+        <button type="submit" className="botao botao--grande" disabled={enviando || calculandoFrete || faltaMinimo > 0}>
           {enviando ? "Processando…" : usuario ? `Pagar ${reais(total)}` : "Entrar para pagar"}
         </button>
       </aside>

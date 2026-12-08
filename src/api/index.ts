@@ -412,7 +412,13 @@ export async function excluirProduto(usuario: Usuario, id: number): Promise<void
 }
 
 // ---------- Eq. 3: Checkout ----------
+// Cupom é regra do Checkout (Eq. 3), e os cupons daqui são uma lista fixa no navegador. Com o
+// Financeiro real, o desconto mudaria o valor cobrado sem nenhuma equipe validar: por isso só existe
+// no modo simulado.
+export const cuponsAtivos = () => !modoReal("FINANCEIRO");
+
 export async function validarCupom(codigo: string): Promise<Cupom> {
+  if (!cuponsAtivos()) throw new ErroApi("Cupons não estão disponíveis.", 422);
   await espera(250);
   const c = cupons.find((x) => x.codigo === codigo.trim().toUpperCase());
   if (!c) throw new ErroApi("Cupom inválido ou expirado.", 422);
@@ -435,16 +441,43 @@ const gravarPedidos = (p: Pedido[]) => {
   }
 };
 
+const emReais = (centavos: number) => (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * A sacola guarda a loja e os preços de quando cada item entrou. Antes de cobrar, confere no Catálogo
+ * se a loja continua aberta e se cada item ainda existe com o mesmo preço; e devolve a loja atual.
+ */
+async function conferirNoCatalogo(restaurante: Restaurante, itens: ItemCarrinho[]): Promise<Restaurante> {
+  if (!modoReal("CATALOGO")) return restaurante;
+  const atual = await obterRestaurante(restaurante.id);
+  if (!atual) throw new ErroApi(`${restaurante.nome} não está mais no Catálogo.`, 422);
+  if (!atual.restaurante.aberto) throw new ErroApi(`${restaurante.nome} fechou. Tente de novo quando a loja abrir.`, 422);
+  for (const { item } of itens) {
+    const agora = atual.itens.find((i) => i.id === item.id);
+    if (!agora) throw new ErroApi(`${item.nome} não está mais disponível. Tire o item da sacola para continuar.`, 422);
+    if (agora.precoCentavos !== item.precoCentavos) {
+      throw new ErroApi(`O preço de ${item.nome} mudou para ${emReais(agora.precoCentavos)}. Tire o item e adicione de novo.`, 422);
+    }
+  }
+  return atual.restaurante;
+}
+
 export async function criarPedido(
-  restaurante: Restaurante,
+  daSacola: Restaurante,
   itens: ItemCarrinho[],
   cupom: Cupom | null,
   clienteId: string,
   entrega: { endereco: string; frete: Frete },
 ): Promise<Pedido> {
   await espera();
+  const restaurante = await conferirNoCatalogo(daSacola, itens);
   const subtotal = itens.reduce((s, x) => s + x.item.precoCentavos * x.quantidade, 0);
-  const desconto = cupom ? Math.round((subtotal * cupom.descontoPercentual) / 100) : 0;
+  // Pedido mínimo da loja (Catálogo), sobre o valor dos itens, sem frete nem desconto.
+  const minimo = restaurante.pedidoMinimoCentavos ?? 0;
+  if (subtotal < minimo) {
+    throw new ErroApi(`O pedido mínimo de ${restaurante.nome} é ${emReais(minimo)} em itens.`, 422);
+  }
+  const desconto = cupom && cuponsAtivos() ? Math.round((subtotal * cupom.descontoPercentual) / 100) : 0;
   const frete = entrega.frete.freteCentavos;
   const pedido: Pedido = {
     id: `ped-${Date.now().toString(36)}`,
@@ -493,6 +526,8 @@ const atualizarPedido = (id: string, mudancas: Partial<Pedido>) =>
 // Sem o modo real, o rastreio é simulado pelo tempo.
 const DESPACHO = () => `${urlDe("LOGISTICA")}/despacho/api/v1`;
 const logisticaReal = (p: Pedido) => modoReal("LOGISTICA") && Boolean(p.enderecoEntrega);
+/** Com a Logística ligada, a tela avisa quando o frete não veio dela. */
+export const logisticaLigada = () => modoReal("LOGISTICA");
 
 export async function calcularFrete(restaurante: Restaurante, enderecoDestino: string): Promise<Frete> {
   const daLoja: Frete = { freteCentavos: restaurante.freteCentavos, origem: "loja" };
@@ -706,6 +741,24 @@ function exigirSessao(usuario: Usuario) {
   if (sessaoExpirada(usuario)) throw new ErroApi(SESSAO_EXPIRADA, 401);
 }
 
+interface PagamentoFinanceiro {
+  id: string;
+  metodo: MetodoPagamento;
+  cartao_final: string | null;
+  criado_em: string;
+}
+
+/**
+ * Uma chave por tentativa: o mesmo pedido com o mesmo meio de pagamento repete a chave, e o Pagamentos
+ * devolve o resultado anterior em vez de cobrar de novo. Trocar de meio (outro cartão, ou Pix depois
+ * de um cartão recusado) é outra tentativa. Do cartão entram só o final e a validade, nunca o número.
+ */
+function chaveDaTentativa(pedido: Pedido, metodo: MetodoPagamento, cartao: DadosCartao | null): string {
+  if (metodo !== "cartao_credito" || !cartao) return `pedido-${pedido.id}-${metodo}`;
+  const final = cartao.numero.replace(/\D/g, "").slice(-4);
+  return `pedido-${pedido.id}-${metodo}-${final}-${cartao.validade.replace(/\D/g, "")}`;
+}
+
 export async function pagar(
   pedido: Pedido,
   metodo: MetodoPagamento,
@@ -726,21 +779,37 @@ export async function pagar(
           status: "confirmado",
         },
       });
-      const r = await http<{ id: string; metodo: MetodoPagamento; cartao_final: string | null; criado_em: string }>(
-        PAGAMENTOS(),
-        "/v1/pagamentos",
-        {
+      const postar = (chave: string) =>
+        http<PagamentoFinanceiro>(PAGAMENTOS(), "/v1/pagamentos", {
           metodo: "POST",
           token: usuario.token,
-          chave: `pedido-${pedido.id}`,
+          chave,
           corpo: {
             pedido_id: pedido.id,
             metodo,
             // O Pagamentos aceita só dígitos no número ("4111 1111..." daria 422).
             cartao: metodo === "cartao_credito" && cartao ? { ...cartao, numero: cartao.numero.replace(/\D/g, "") } : undefined,
           },
-        },
-      );
+        });
+      const chave = chaveDaTentativa(pedido, metodo, cartao);
+      const r = await postar(chave).catch(async (e: unknown) => {
+        // Mesmo cartão com outro titular ou CVV: é outra tentativa de verdade, com outra chave. Um
+        // pagamento já aprovado continua protegido pelo PEDIDO_JA_PAGO abaixo.
+        if (e instanceof ErroApi && e.codigo === "IDEMPOTENCY_KEY_REUTILIZADA") return postar(`${chave}-${Date.now().toString(36)}`);
+        throw e;
+      }).catch(async (e: unknown) => {
+        // Uma tentativa anterior foi aprovada, mas a resposta se perdeu: devolve aquele pagamento
+        // em vez de um erro, e o cliente não paga duas vezes.
+        if (!(e instanceof ErroApi && e.codigo === "PEDIDO_JA_PAGO")) throw e;
+        const lista = await http<{ itens: (PagamentoFinanceiro & { status: string })[] }>(
+          PAGAMENTOS(),
+          `/v1/pagamentos?pedido_id=${encodeURIComponent(pedido.id)}`,
+          { token: usuario.token },
+        );
+        const pago = lista.itens.find((p) => p.status === "aprovado");
+        if (!pago) throw e;
+        return pago;
+      });
       const aprovado: Pagamento = {
         id: r.id,
         pedidoId: pedido.id,
@@ -798,8 +867,15 @@ function guardarPagamento(pedido: Pedido, pagamento: Pagamento) {
 export async function avaliar(nova: NovaAvaliacao, usuario: Usuario): Promise<void> {
   if (modoReal("FINANCEIRO")) {
     exigirSessao(usuario);
-    // Avaliações confere a entrega no Pedidos, e o pedido do Zeppel está no mock: o Zeppel repassa
-    // a ele a entrega que a tela já mostrou (confirmada pela Logística no modo real).
+    // Avaliações confere a entrega no Pedidos, e o pedido do Zeppel está no mock: o Zeppel só marca
+    // o pedido como entregue no mock depois de a Logística confirmar a entrega.
+    const p = lerPedidos().find((x) => x.id === nova.pedidoId);
+    if (p && logisticaReal(p)) {
+      const r = await http<RastreioLogistica>(DESPACHO(), `/despachos/rastreio?pedido_id=${encodeURIComponent(p.id)}`).catch(() => null);
+      if (r?.statusPedido !== "entregue") {
+        throw new ErroApi("A Logística ainda não confirmou a entrega deste pedido. Tente de novo em instantes.", 409);
+      }
+    }
     await http(PEDIDOS_MOCK(), `/pedidos/${nova.pedidoId}`, {
       metodo: "PATCH",
       token: usuario.token,
