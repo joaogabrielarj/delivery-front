@@ -98,7 +98,7 @@ navegador ──► Auth e Perfis (Eq. 1), direto: eles liberam CORS para o dom�
 | Falha | O que acontece |
 |---|---|
 | A Logística não calcula o frete | vale a taxa da loja |
-| A Logística não aceita o despacho | o rastreio passa a ser simulado |
+| A Logística não aceita o despacho | a tela mostra o motivo, como "nenhum entregador disponível", e tenta de novo a cada 15 s; a entrega nunca é simulada |
 | O pedido de despacho falha | uma nova tentativa só acontece depois de 15 s |
 
 **Por quê:** sem um limite de tempo, um serviço travado prende a tela para sempre. E um serviço que não é essencial para a compra não deve impedir a pessoa de comprar.

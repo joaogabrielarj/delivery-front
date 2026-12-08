@@ -516,15 +516,16 @@ export async function calcularFrete(restaurante: Restaurante, enderecoDestino: s
   }
 }
 
-// Pedidos de entrega em andamento e a hora da última falha, para não repetir a chamada a cada 2 s.
+// Pedidos de entrega em andamento e a última falha (hora e motivo), para não repetir a chamada a cada 2 s
+// e para mostrar ao cliente por que o entregador ainda não saiu.
 const despachoEmCurso = new Set<string>();
-const falhaDespacho = new Map<string, number>();
+const falhaDespacho = new Map<string, { em: number; motivo: string }>();
 const ESPERA_NOVA_TENTATIVA_MS = 15000;
 
 /** Pede o entregador à Logística. Não lança erro: o pedido já foi pago, e o rastreio tenta de novo. */
 export async function solicitarEntrega(pedido: Pedido): Promise<void> {
   if (!logisticaReal(pedido) || despachoEmCurso.has(pedido.id)) return;
-  if (Date.now() - (falhaDespacho.get(pedido.id) ?? 0) < ESPERA_NOVA_TENTATIVA_MS) return;
+  if (Date.now() - (falhaDespacho.get(pedido.id)?.em ?? 0) < ESPERA_NOVA_TENTATIVA_MS) return;
   despachoEmCurso.add(pedido.id);
   try {
     await http(DESPACHO(), "/despachos", {
@@ -538,8 +539,11 @@ export async function solicitarEntrega(pedido: Pedido): Promise<void> {
       },
     });
     falhaDespacho.delete(pedido.id);
-  } catch {
-    falhaDespacho.set(pedido.id, Date.now());
+  } catch (e) {
+    // 422 da Eq. 4: sem entregador disponível na Frota, ou endereço que ela não localiza.
+    const texto = e instanceof ErroApi ? e.message.replace(/\.$/, "") : "a Logística não respondeu";
+    const motivo = texto.charAt(0).toLowerCase() + texto.slice(1);
+    falhaDespacho.set(pedido.id, { em: Date.now(), motivo });
   } finally {
     despachoEmCurso.delete(pedido.id);
   }
@@ -581,6 +585,8 @@ function rastreioSimulado(p: Pedido | undefined): Rastreio {
     etaMin: Math.max(Math.ceil((1 - progresso) * 12), 0),
     progresso,
     status: p ? statusPorTempo(p.criadoEm) : "em_preparo",
+    // Com a Logística ligada, só chega aqui um pedido sem endereço de entrega: a tela diz que é simulado.
+    aviso: modoReal("LOGISTICA") ? "Pedido sem endereço de entrega: o rastreio é simulado." : undefined,
   };
 }
 
@@ -606,13 +612,17 @@ export async function obterRastreio(pedidoId: string, usuario?: Usuario): Promis
       return { entregador: "", etaMin: 0, progresso: 0, status: p.status, aviso: "A Logística não respondeu agora. Mostrando o último status." };
     }
     // A Logística ainda não conhece o pedido (404) ou não respondeu: pede de novo o entregador,
-    // o que não duplica o despacho. Enquanto esse pedido está em curso, a tela espera; se ele
-    // falhou, segue a simulação pelo tempo.
+    // o que não duplica o despacho. Nunca simula a entrega: se a Eq. 4 recusou (por exemplo, sem
+    // entregador disponível), a tela mostra o motivo e tenta de novo a cada 15 s.
     void solicitarEntrega(p);
-    if (despachoEmCurso.has(pedidoId) || !falhaDespacho.has(pedidoId)) {
-      return { entregador: "", etaMin: 0, progresso: 0, status: "em_preparo" };
-    }
-    return rastreioSimulado(p);
+    const falha = falhaDespacho.get(pedidoId);
+    return {
+      entregador: "",
+      etaMin: 0,
+      progresso: 0,
+      status: "em_preparo",
+      aviso: falha ? `A Logística ainda não aceitou a entrega: ${falha.motivo}. Tentando de novo a cada 15 s.` : undefined,
+    };
   }
 }
 
@@ -788,8 +798,8 @@ function guardarPagamento(pedido: Pedido, pagamento: Pagamento) {
 export async function avaliar(nova: NovaAvaliacao, usuario: Usuario): Promise<void> {
   if (modoReal("FINANCEIRO")) {
     exigirSessao(usuario);
-    // Avaliações confere a entrega no Checkout (Eq. 3), que não está no ar: o Zeppel repassa ao
-    // mock dela a entrega que a tela já mostrou (confirmada pela Logística no modo real).
+    // Avaliações confere a entrega no Pedidos, e o pedido do Zeppel está no mock: o Zeppel repassa
+    // a ele a entrega que a tela já mostrou (confirmada pela Logística no modo real).
     await http(PEDIDOS_MOCK(), `/pedidos/${nova.pedidoId}`, {
       metodo: "PATCH",
       token: usuario.token,
